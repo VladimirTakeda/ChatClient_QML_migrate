@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QFile>
+#include <QSaveFile>
 #include <QString>
 
 DialogsManager::DialogsManager(QObject *parent) : QObject(parent) {}
@@ -59,11 +60,11 @@ void DialogsManager::SaveToMemory() const { SaveDialogs(); }
 
 void DialogsManager::SaveDialogs() const {
 #ifdef Q_OS_WIN
-    QFile outFile("dialogs");
+    QSaveFile outFile("dialogs");
 #endif
 
 #ifdef Q_OS_MAC
-    QFile outFile(QCoreApplication::applicationDirPath() + "/../../../dialogs");
+    QSaveFile outFile(QCoreApplication::applicationDirPath() + "/../../../dialogs");
 #endif
     if (outFile.open(QIODevice::WriteOnly)) {
         // DataStream writes in binary format
@@ -91,13 +92,16 @@ void DialogsManager::SaveDialogs() const {
         int32_t size = m_UserToChat.size();
         out << size;
 
-        // Записываем элементы контейнера
+        // We record the elements of the container
         for (const auto &[key, value] : m_UserToChat) {
             out << key;
             out << value;
         }
 
-        outFile.close();
+        if (out.status() != QDataStream::Ok || !outFile.commit()) {
+            qWarning() << "SaveDialogs: cannot save dialogs:"
+                       << outFile.errorString();
+        }
     }
 }
 
@@ -124,6 +128,11 @@ void DialogsManager::LoadDialogs() {
         for (uint64_t i = 0; i < dialogsCount; i++) {
             std::shared_ptr<Dialog> currentDialog = std::make_shared<Dialog>();
             in >> *currentDialog;
+            if (in.status() != QDataStream::Ok) {
+                qWarning() << "LoadDialogs: file is damaged, restored" << i << "of"
+                           << dialogsCount << "dialog(s)";
+                break; // We keep the dialogues read before the point of damage
+            }
 
             const bool dnEmpty = currentDialog->m_dialogName.has_value() &&
                                  currentDialog->m_dialogName->isEmpty();
@@ -147,15 +156,14 @@ void DialogsManager::LoadDialogs() {
             }
         }
 
-        int32_t size;
+        int32_t size = 0;
         in >> size;
 
-        int32_t userId;
-        int32_t chatId;
-
-        for (int i = 0; i < size; i++) {
+        for (int i = 0; i < size && in.status() == QDataStream::Ok; i++) {
+            int32_t userId = 0, chatId = 0;
             in >> userId >> chatId;
-            m_UserToChat[userId] = chatId;
+            if (in.status() == QDataStream::Ok)
+                m_UserToChat[userId] = chatId;
         }
 
         inFile.close();

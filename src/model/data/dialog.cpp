@@ -1,13 +1,25 @@
 #include "../utils/utils.h"
 
 #include "dialog.h"
+#include <QIODevice>
+#include <limits>
+
+namespace {
+/// A size read from the file cannot be bigger than the amount of bytes that are
+/// left in it, otherwise the file is corrupted (or cut). It also has to fit
+/// into int, which readRawData() takes.
+bool IsPlausibleSize(QDataStream &in, uint64_t size) {
+    return in.status() == QDataStream::Ok && in.device() != nullptr &&
+           size <= static_cast<uint64_t>(in.device()->bytesAvailable()) &&
+           size <= static_cast<uint64_t>(std::numeric_limits<int>::max());
+}
+} // namespace
 
 QDataStream &operator<<(QDataStream &out, const Message &message) {
     out << message.isMyMessage;
-    QByteArray text = message.text.toUtf8();
-    uint64_t msgSize = static_cast<uint64_t>(text.size());
-    out << msgSize;
-    out.writeRawData(text.constData(), msgSize);
+    const QByteArray text = message.text.toUtf8();
+    out << static_cast<uint64_t>(text.size());
+    out.writeRawData(text.constData(), static_cast<int>(text.size()));
     out << message.time;
 
     out << static_cast<uint64_t>(message.attachments.size());
@@ -20,31 +32,45 @@ QDataStream &operator<<(QDataStream &out, const Message &message) {
 
 QDataStream &operator>>(QDataStream &in, Message &message) {
     in >> message.isMyMessage;
-    uint64_t size;
+    uint64_t size = 0;
     in >> size;
-
-    QByteArray text;
-    text.resize(size);
-    in.readRawData(text.data(), size);
-    message.text = QString::fromUtf8(text);
-
-    in >> message.time;
-
-    uint64_t attachmentsSize;
-    in >> attachmentsSize;
-    for (int i = 0; i < attachmentsSize; ++i) {
-        QString attachment;
-        in >> attachment;
-        message.attachments.push_back(attachment);
+    if (!IsPlausibleSize(in, size)) {
+        in.setStatus(QDataStream::ReadCorruptData);
+        return in;
     }
 
+    // A zeroed buffer, not garbage memory
+    QByteArray text(static_cast<int>(size), '\0');
+    if (in.readRawData(text.data(), static_cast<int>(size)) !=
+        static_cast<int>(size)) {
+        in.setStatus(QDataStream::ReadPastEnd);
+        return in;
+    }
+
+    message.text = QString::fromUtf8(text);
+    in >> message.time;
+
+    uint64_t attachmentsSize = 0;
+    in >> attachmentsSize;
+    if (!IsPlausibleSize(in, attachmentsSize)) {
+        in.setStatus(QDataStream::ReadCorruptData);
+        return in;
+    }
+
+    for (uint64_t i = 0; i < attachmentsSize; ++i) {
+        QString attachment;
+        in >> attachment;
+        if (in.status() != QDataStream::Ok)
+            return in;
+        message.attachments.push_back(std::move(attachment));
+    }
     return in;
 }
 
 Dialog::Dialog() {};
 
 Dialog::Dialog(int64_t chatId, const QString &name)
-    : m_chatId(chatId), m_dialogName(name), m_unreadCount(0) {}
+    : m_unreadCount(0), m_chatId(chatId), m_dialogName(name) {}
 
 size_t Dialog::Size() const { return m_messages.size(); }
 
@@ -67,8 +93,8 @@ std::shared_ptr<Message> Dialog::GetLastMessage() const {
 int Dialog::GetUnreadCount() const { return m_unreadCount; }
 
 std::shared_ptr<Message> Dialog::operator[](size_t index) const {
-    if (m_messages.size() <= index)
-        throw std::out_of_range("");
+    if (index >= static_cast<size_t>(m_messages.size()))
+        throw std::out_of_range("Dialog::operator[]: index out of range");
     return m_messages[index];
 }
 
@@ -92,12 +118,19 @@ QDataStream &operator>>(QDataStream &in, Dialog &dialog) {
     in >> dialog.m_dialogName;
     in >> dialog.m_InterlocutorName;
 
-    uint64_t messagesCount;
+    uint64_t messagesCount = 0;
     in >> messagesCount;
+    if (!IsPlausibleSize(in, messagesCount)) {
+        in.setStatus(QDataStream::ReadCorruptData);
+        return in;
+    }
 
-    for (int j = 0; j < messagesCount; j++) {
+    for (uint64_t j = 0; j < messagesCount; j++) {
         Message currentMessage;
         in >> currentMessage;
+        if (in.status() != QDataStream::Ok) {
+            return in;
+        }
         dialog.addMessage(currentMessage);
     }
 
