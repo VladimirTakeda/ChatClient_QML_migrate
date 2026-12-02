@@ -59,8 +59,9 @@ QVariant ContactsModel::data(const QModelIndex &index, int role) const {
     return {};
 }
 
-bool ContactsModel::setData(const QModelIndex &index, const QVariant &value,
-                            int role) {
+bool ContactsModel::setData([[maybe_unused]] const QModelIndex &index,
+                            [[maybe_unused]] const QVariant &value,
+                            [[maybe_unused]] int role) {
     return false;
 }
 
@@ -85,10 +86,7 @@ std::shared_ptr<DialogsManager> ContactsModel::dataSource() const {
 
 void ContactsModel::SetDataSource(std::shared_ptr<DialogsManager> manager) {
     beginResetModel(); // reset data of model
-
     m_dialogsManager = manager;
-
     m_signalConnected = true;
-
     endResetModel();
 }

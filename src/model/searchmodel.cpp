@@ -2,10 +2,11 @@
 #include <src/utils/qmlsingleton.h>
 
 UserInfo::UserInfo(int userId, QString &&userNickname)
-    : userId(userId), userLogin(std::move(userNickname)) {}
+    : m_userLogin(std::move(userNickname)), m_userId(userId) {}
 
 bool operator==(const UserInfo &left, const UserInfo &right) {
-    return left.userId == right.userId && left.userLogin == right.userLogin;
+    return left.m_userId == right.m_userId &&
+           left.m_userLogin == right.m_userLogin;
 }
 
 SearchModel::SearchModel(QObject *parent)
@@ -22,23 +23,25 @@ SearchModel *SearchModel::create(QQmlEngine *, QJSEngine *) {
 }
 
 int SearchModel::rowCount(const QModelIndex &parent) const {
+    Q_UNUSED(parent);
     return m_foundedUsers.size();
 }
 
 QVariant SearchModel::data(const QModelIndex &index, int role) const {
-    if (index.row() < 0 || index.row() >= m_foundedUsers.size())
+    if (index.row() < 0 || index.row() >= static_cast<int>(m_foundedUsers.size()))
         return {};
 
     const auto &user = m_foundedUsers[index.row()];
     if (role == ChatNameRole)
-        return user.userLogin;
+        return user.m_userLogin;
     if (role == UserIdRole)
-        return user.userId;
+        return user.m_userId;
     return {};
 }
 
-bool SearchModel::setData(const QModelIndex &index, const QVariant &value,
-                          int role) {
+bool SearchModel::setData([[maybe_unused]] const QModelIndex &index,
+                          [[maybe_unused]] const QVariant &value,
+                          [[maybe_unused]] int role) {
     return false;
 }
 

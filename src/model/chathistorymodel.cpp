@@ -13,36 +13,34 @@ ChatHistoryModel::ChatHistoryModel(QObject *parent)
     : QAbstractListModel{parent}, m_signalConnected{false}
 
 {
-    Q_ASSERT_X(!s_instance, "ChatHistoryModel", "ChatHistoryModel must be created only once");
+    Q_ASSERT_X(!s_instance, "ChatHistoryModel",
+               "ChatHistoryModel must be created only once");
     s_instance = this;
 }
 
-ChatHistoryModel *ChatHistoryModel::create(QQmlEngine *, QJSEngine *)
-{
+ChatHistoryModel *ChatHistoryModel::create(QQmlEngine *, QJSEngine *) {
     return ExposeExistingInstance(s_instance.data());
 }
 
-int ChatHistoryModel::rowCount(const QModelIndex &parent) const
-{
+int ChatHistoryModel::rowCount(const QModelIndex &parent) const {
     Q_UNUSED(parent)
     return m_chatHistory ? m_chatHistory->Size() : 0;
 }
 
-QVariant ChatHistoryModel::data(const QModelIndex &index, int role) const
-{
-    if (index.row() < 0 || index.row() >= m_chatHistory->Size())
+QVariant ChatHistoryModel::data(const QModelIndex &index, int role) const {
+    if (index.row() < 0 || index.row() >= static_cast<int>(m_chatHistory->Size()))
         return {};
 
     const auto &message = (*m_chatHistory)[index.row()];
     if (role == MessageRole)
         return message->text;
-    if (role == IsMyMessageRole){
+    if (role == IsMyMessageRole) {
         return message->isMyMessage;
     }
-    if (role == AttachmentRole){
+    if (role == AttachmentRole) {
         return message->attachments;
     }
-    if (role == MessageTimeRole){
+    if (role == MessageTimeRole) {
         const QString formatted = message->time.toString(timeFormat);
         qDebug() << "[TIME] ChatHistoryModel::data row=" << index.row()
                  << "time.isValid=" << message->time.isValid()
@@ -54,20 +52,20 @@ QVariant ChatHistoryModel::data(const QModelIndex &index, int role) const
     return {};
 }
 
-bool ChatHistoryModel::setData(const QModelIndex &index, const QVariant &value, int role)
-{
+bool ChatHistoryModel::setData([[maybe_unused]] const QModelIndex &index,
+                               [[maybe_unused]] const QVariant &value,
+                               [[maybe_unused]] int role) {
     return false;
 }
 
-Qt::ItemFlags ChatHistoryModel::flags(const QModelIndex &index) const
-{
-    if(!index.isValid()) return Qt::NoItemFlags;
+Qt::ItemFlags ChatHistoryModel::flags(const QModelIndex &index) const {
+    if (!index.isValid())
+        return Qt::NoItemFlags;
     return Qt::ItemIsEditable;
 }
 
-//names will be used in qml
-QHash<int, QByteArray> ChatHistoryModel::roleNames() const
-{
+// names will be used in qml
+QHash<int, QByteArray> ChatHistoryModel::roleNames() const {
     static QHash<int, QByteArray> roles{
         {MessageRole, "message"},
         {IsMyMessageRole, "isMyMessage"},
@@ -77,20 +75,14 @@ QHash<int, QByteArray> ChatHistoryModel::roleNames() const
     return roles;
 }
 
-std::shared_ptr<Dialog> ChatHistoryModel::dataSource() const
-{
+std::shared_ptr<Dialog> ChatHistoryModel::dataSource() const {
     return m_chatHistory;
 }
 
-void ChatHistoryModel::SetDataSource(std::shared_ptr<Dialog> manager)
-{
-    beginResetModel();      //reset data of model
-
+void ChatHistoryModel::SetDataSource(std::shared_ptr<Dialog> manager) {
+    beginResetModel(); // reset data of model
     m_chatHistory = manager;
-
     m_signalConnected = true;
-
     endResetModel();
-
     emit scrollToBottom();
 }

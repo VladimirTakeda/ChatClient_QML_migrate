@@ -7,8 +7,8 @@
 
 struct UserInfo {
     UserInfo(int, QString &&);
-    QString userLogin;
-    int userId;
+    QString m_userLogin;
+    int m_userId;
 };
 
 bool operator==(const UserInfo &left, const UserInfo &right);

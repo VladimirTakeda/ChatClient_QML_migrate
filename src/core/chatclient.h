@@ -107,7 +107,7 @@ private:
     void SetSearchResults(std::vector<UserInfo> &&results);
     /// @brief Create a new dialog with one contact from Search Model or set up an
     /// existina dialog
-    void SetNewDialog(int index);
+    void SetNewDialog(int index_);
     /// @brief Send http request to create a new dialog
     void SendCreateDialogReq(int fromUser, int toUser, const QString &toUserName);
     /// @brief Qt slot to recieve a new message from any contact
@@ -122,9 +122,11 @@ private slots:
     void CreateChatReply(QNetworkReply *reply);
     void DownLoadAttachmentsReply(QNetworkReply *reply);
 
+#if 0
     /// @brief TODO: it's a slot for push notifications
     void OnGotNotification(const QString &name, const QString &text,
                            int64_t unreadCount, const QDateTime &time);
+#endif
 
 private:
     /// The only instance (set in the constructor), it is what create() hands to
