@@ -65,8 +65,15 @@ ChatClient::ChatClient(std::shared_ptr<ContactsModel> contactsModel,
 
     m_contactsModel->SetDataSource(m_dialogsManager);
     m_searchModel->SetDataSource(std::vector<UserInfo>());
-    connect(m_searchModel.get(), &SearchModel::ItemClicked, this,
+    connect(m_searchModel.get(), &SearchModel::userSelected, this,
             &ChatClient::SetNewDialog);
+
+    // A new message of the open chat is shown by inserting one row into the
+    // history. (ContactsModel subscribes to the manager by itself)
+    connect(m_dialogsManager.get(), &DialogsManager::messageAboutToBeAdded,
+            m_chatHistoryModel.get(), &ChatHistoryModel::OnMessageAboutToBeAdded);
+    connect(m_dialogsManager.get(), &DialogsManager::messageAdded,
+            m_chatHistoryModel.get(), &ChatHistoryModel::OnMessageAdded);
 }
 
 // need because of std::unique_ptr<WebSocket::WebSocketClient> m_client field
@@ -131,30 +138,15 @@ void ChatClient::GotNewMessage(WebSocket::Message msg) {
         qDebug() << "[TIME] ChatClient::GotNewMessage storing msg.time valid="
                  << msg.time.isValid() << "value=" << msg.time.toString(Qt::ISODate)
                  << "chatTo=" << msg.chatTo << "isMyMessage=" << msg.isMyMessage;
+        // a message of the open chat doesn't raise the unread counter
+        const bool isSelectedDialog =
+            m_currChat && m_currChat->m_chatId == msg.chatTo;
+        // The manager moves the chat to the top, adds the message and tells the
+        // models what has changed, so they are not reset. The highlighted row of
+        // the list follows its chat by itself
         m_dialogsManager->AddMessage(
-            msg.chatTo, {msg.text, msg.isMyMessage, msg.time, msg.attachments});
-        // if it's current dialog then update otherwise no
-        bool IsSelectedDialog = false;
-        if (m_currChat && m_currChat->m_chatId == msg.chatTo)
-            IsSelectedDialog = true;
-
-        [&](int userId, [[maybe_unused]] const QString &lastMessage, bool NeedIncrement,
-            [[maybe_unused]] const QDateTime &localMsgTime) {
-            if (NeedIncrement) {
-                (*(m_dialogsManager->m_IdToDialog.at(userId)))->m_unreadCount++;
-            }
-        }(msg.chatTo, msg.text, !IsSelectedDialog, msg.time);
-
-        // hack
-        if (m_currChat)
-            m_chatHistoryModel->SetDataSource(m_currChat);
-        m_contactsModel->SetDataSource(m_dialogsManager);
-        // update qml index
-        qDebug() << "new message changes the index";
-        if (m_currChat)
-            emit dialogIndexChanged(
-                std::distance(m_dialogsManager->m_modelData.begin(),
-                              m_dialogsManager->m_IdToDialog[m_currChat->m_chatId]));
+            msg.chatTo, {msg.text, msg.isMyMessage, msg.time, msg.attachments},
+            !isSelectedDialog);
 #if 0
         OnGotNotification(
             msg.chatName.value(), msg.text,
@@ -254,8 +246,7 @@ void ChatClient::DownLoadAttachments(const QString &attachedFileName) {
 void ChatClient::updateCurrentChat(int index) {
     qDebug() << "update curr Chat: " << index;
     m_currChat = m_dialogsManager->GetDialogByIndex(index);
-    m_currChat->m_unreadCount = 0;
-    m_contactsModel->SetDataSource(m_dialogsManager);
+    m_dialogsManager->MarkAsRead(m_currChat->GetChatId());
     m_chatHistoryModel->SetDataSource(m_currChat);
     emit currentChatNameChanged();
 }
@@ -270,8 +261,7 @@ void ChatClient::logout() {
     qDebug() << "logout";
     m_client.reset();
     m_currChat.reset();
-    m_dialogsManager->Clear();
-    m_contactsModel->SetDataSource(m_dialogsManager);
+    m_dialogsManager->Clear(); // ContactsModel is reset by the manager's signals
     m_chatHistoryModel->SetDataSource(nullptr);
 
 #ifdef Q_OS_WIN
@@ -416,11 +406,11 @@ void ChatClient::SetSearchResults(std::vector<UserInfo> &&results) {
 void ChatClient::SetNewDialog(int index_) {
     QString login =
         m_searchModel
-            ->data(m_searchModel->index(index_), ContactsRoles::ChatNameRole)
+            ->data(m_searchModel->index(index_), SearchModel::ChatNameRole)
             .toString();
     int userId =
         m_searchModel
-            ->data(m_searchModel->index(index_), ContactsRoles::UserIdRole)
+            ->data(m_searchModel->index(index_), SearchModel::UserIdRole)
             .toInt();
 
     if (login.isEmpty()) {
@@ -484,7 +474,6 @@ void ChatClient::CreateChatReply(QNetworkReply *reply) {
         m_dialogsManager->CreateNewChat(reply->property("toUserId").toInt(),
                                         rootObject.value("chatId").toInt(),
                                         toUserName);
-        m_contactsModel->SetDataSource(m_dialogsManager);
         m_currChat = m_dialogsManager->GetDialogByIndex(0);
         qDebug() << "changed index by new dialog";
         emit dialogIndexChanged(0);

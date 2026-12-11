@@ -28,7 +28,8 @@ int ChatHistoryModel::rowCount(const QModelIndex &parent) const {
 }
 
 QVariant ChatHistoryModel::data(const QModelIndex &index, int role) const {
-    if (index.row() < 0 || index.row() >= static_cast<int>(m_chatHistory->Size()))
+    if (!m_chatHistory || index.row() < 0 ||
+        index.row() >= static_cast<int>(m_chatHistory->Size()))
         return {};
 
     const auto &message = (*m_chatHistory)[index.row()];
@@ -52,18 +53,6 @@ QVariant ChatHistoryModel::data(const QModelIndex &index, int role) const {
     return {};
 }
 
-bool ChatHistoryModel::setData([[maybe_unused]] const QModelIndex &index,
-                               [[maybe_unused]] const QVariant &value,
-                               [[maybe_unused]] int role) {
-    return false;
-}
-
-Qt::ItemFlags ChatHistoryModel::flags(const QModelIndex &index) const {
-    if (!index.isValid())
-        return Qt::NoItemFlags;
-    return Qt::ItemIsEditable;
-}
-
 // names will be used in qml
 QHash<int, QByteArray> ChatHistoryModel::roleNames() const {
     static QHash<int, QByteArray> roles{
@@ -84,5 +73,24 @@ void ChatHistoryModel::SetDataSource(std::shared_ptr<Dialog> manager) {
     m_chatHistory = manager;
     m_signalConnected = true;
     endResetModel();
+    emit scrollToBottom();
+}
+
+void ChatHistoryModel::OnMessageAboutToBeAdded(int chatId, int row) {
+    // messages of other chats are not shown here
+    if (!m_chatHistory || m_chatHistory->GetChatId() != chatId)
+        return;
+
+    beginInsertRows({}, row, row);
+    m_isInserting = true;
+}
+
+void ChatHistoryModel::OnMessageAdded(int chatId) {
+    Q_UNUSED(chatId)
+    if (!m_isInserting)
+        return;
+
+    m_isInserting = false;
+    endInsertRows();
     emit scrollToBottom();
 }

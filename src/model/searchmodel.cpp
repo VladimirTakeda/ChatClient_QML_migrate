@@ -39,18 +39,6 @@ QVariant SearchModel::data(const QModelIndex &index, int role) const {
     return {};
 }
 
-bool SearchModel::setData([[maybe_unused]] const QModelIndex &index,
-                          [[maybe_unused]] const QVariant &value,
-                          [[maybe_unused]] int role) {
-    return false;
-}
-
-Qt::ItemFlags SearchModel::flags(const QModelIndex &index) const {
-    if (!index.isValid())
-        return Qt::NoItemFlags;
-    return Qt::ItemIsEditable;
-}
-
 // names will be used in qml
 QHash<int, QByteArray> SearchModel::roleNames() const {
     static QHash<int, QByteArray> roles{{ChatNameRole, "chatName"}};
@@ -67,8 +55,7 @@ void SearchModel::SetDataSource(std::vector<UserInfo> &&results) {
         m_foundedUsers = std::move(results);
         m_signalConnected = true;
         endResetModel();
-        emit layoutChanged();
     }
 }
 
-void SearchModel::onItemClicked(int index) { emit ItemClicked(index); }
+void SearchModel::selectUser(int index) { emit userSelected(index); }

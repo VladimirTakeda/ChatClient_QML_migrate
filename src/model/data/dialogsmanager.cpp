@@ -19,17 +19,49 @@ void DialogsManager::CreateNewChat(std::optional<int> userId, int chatId,
     if (userId) {
         m_UserToChat[userId.value()] = chatId;
     }
+    emit dialogAboutToBeInserted(0);
     m_modelData.push_front(std::make_shared<Dialog>(chatId, userToName));
     m_IdToDialog.emplace(chatId, m_modelData.begin());
+    emit dialogInserted();
 }
 
-void DialogsManager::AddMessage(int chatId, const Message &msg) {
-    auto iter = m_IdToDialog.at(chatId);
-    std::shared_ptr<Dialog> dialog = *iter;
+void DialogsManager::AddMessage(int chatId, const Message &msg,
+                                bool markUnread) {
+    const auto iter = m_IdToDialog.at(chatId);
+    const std::shared_ptr<Dialog> dialog = *iter;
+
+    // 1. The chat goes to the top of the list. splice() relinks the node, so
+    // the iterator stored in m_IdToDialog stays valid
+    const int row = static_cast<int>(std::distance(m_modelData.begin(), iter));
+    if (row != 0) {
+        emit dialogAboutToBeMoved(row, 0);
+        m_modelData.splice(m_modelData.begin(), m_modelData, iter);
+        emit dialogMoved();
+    }
+
+    // 2. The message goes to the end of the chat
+    emit messageAboutToBeAdded(chatId, static_cast<int>(dialog->Size()));
     dialog->addMessage(msg);
-    m_modelData.erase(iter);
-    m_modelData.push_front(dialog);
-    m_IdToDialog[chatId] = m_modelData.begin();
+    emit messageAdded(chatId);
+
+    // 3. The row of the chat shows another last message (and unread counter)
+    if (markUnread)
+        ++dialog->m_unreadCount;
+    emit dialogChanged(0);
+}
+
+void DialogsManager::MarkAsRead(int chatId) {
+    const auto it = m_IdToDialog.find(chatId);
+    if (it == m_IdToDialog.end())
+        return;
+
+    Dialog &dialog = **it->second;
+    if (dialog.m_unreadCount == 0)
+        return;
+
+    dialog.m_unreadCount = 0;
+    emit dialogChanged(
+        static_cast<int>(std::distance(m_modelData.begin(), it->second)));
 }
 
 const Dialog &DialogsManager::GetDialog(int chatId) {
@@ -115,6 +147,7 @@ void DialogsManager::LoadDialogs() {
 #endif
 
     if (inFile.open(QIODevice::ReadOnly)) {
+        emit dialogsAboutToBeReset();
         m_IdToDialog.clear();
         m_modelData.clear();
 
@@ -167,13 +200,16 @@ void DialogsManager::LoadDialogs() {
         }
 
         inFile.close();
+        emit dialogsReset();
     }
 }
 
 int DialogsManager::DialogsCount() const { return m_modelData.size(); }
 
 void DialogsManager::Clear() {
+    emit dialogsAboutToBeReset();
     m_modelData.clear();
     m_IdToDialog.clear();
     m_UserToChat.clear();
+    emit dialogsReset();
 }
