@@ -14,7 +14,8 @@ Rectangle{
     id: delegat_id
     implicitHeight: 62
     implicitWidth: __lv.width
-    color: isSelected ? Style.baseFilled_color : "transparent"
+    color: isSelected ? Style.baseFilled_color
+                      : (mouseCursor_id.containsMouse ? Style.filled_color : "transparent")
 
     MouseArea{
         id: mouseCursor_id
@@ -24,14 +25,6 @@ Rectangle{
             chatHistory_id.__bottomToolPanel.__staticBox.__rowLayoutBottomToolPanel_id.__inputContainer.__messageBox.forceActiveFocus()
             __lv.currentIndex = model.index
             ChatClient.updateCurrentChat(model.index)
-        }
-        onEntered: {
-            if(__lv.currentIndex !== model.index)
-                delegat_id.color = Style.filled_color
-        }
-        onExited: {
-            if(__lv.currentIndex !== model.index)
-                delegat_id.color = "transparent"
         }
     }
 
