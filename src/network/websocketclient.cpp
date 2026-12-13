@@ -13,7 +13,7 @@ WebSocketClient::WebSocketClient(const QUrl& url,
     connect(
         &m_socket,
         QOverload<QAbstractSocket::SocketError>::of(&QWebSocket::errorOccurred),
-        [=](QAbstractSocket::SocketError error) { qDebug() << "Error"; });
+        [=]([[maybe_unused]]QAbstractSocket::SocketError error) { qDebug() << "Error"; });
 
     connect(&m_socket, &QWebSocket::connected, this,
             &WebSocketClient::OnNewConnection);

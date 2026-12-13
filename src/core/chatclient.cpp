@@ -26,12 +26,12 @@
 #include <src/utils/utils.h>
 
 // const int port = 49313;
-const QString host = "zloypes.com";
 // const QString host = "localhost";
 
 class QListWidgetItem;
 
 namespace {
+constexpr const char* host = "zloypes.com";
 
 std::vector<UserInfo> ParseUsers(QByteArray reply) {
     qDebug() << reply;
@@ -167,7 +167,7 @@ void ChatClient::GotNewMessage(WebSocket::Message msg) {
     };
 
     if (!msg.attachments.empty()) {
-        // Подключаемся к сигналу о завершении загрузки
+        // Connecting to the download completion signal
         connect(this, &ChatClient::AttachmentsDownloaded, this, processMessage);
         DownLoadAttachments(msg.attachments[0]);
     } else {
@@ -296,22 +296,22 @@ void ChatClient::logout() {
 QString ScaleSizeImage(const QString& filePath) {
     QPixmap pixmap(QUrl(filePath).toLocalFile());
     if (pixmap.width() > 640 || pixmap.height() > 640) {
-        // Уменьшение изображения
+        // Reducing the image size
         qreal scaleFactor =
             qMin(640.0 / pixmap.width(), 640.0 / pixmap.height());
         pixmap =
             pixmap.scaled(pixmap.size() * scaleFactor, Qt::KeepAspectRatio);
     }
-    // Сохранение изображения
+    // Saving an image
     QFileInfo originalFileInfo(filePath);
     QString originalFileName = originalFileInfo.fileName();
 
-    // Создаем новый путь с тем же именем файла
+    // Create a new path with the same file name
     QString fileName = QString(QCoreApplication::applicationDirPath()) +
                        "/../../../images/" + originalFileName;
 
     QFileInfo fileInfo(fileName);
-    QDir().mkpath(fileInfo.absolutePath());  // Создаем папку, если её нет
+    QDir().mkpath(fileInfo.absolutePath());  // Create a folder if it doesn't exist.
 
     if (!pixmap.toImage().save(fileName))
         qDebug() << "Alarm";
@@ -334,11 +334,11 @@ void ChatClient::sendImage(const QString& path, const QString& message) {
         QNetworkRequest::ContentDispositionHeader,
         QVariant("form-data; name=\"file\"; filename=\"" + scalesPath + "\""));
 
-    QFile* file = new QFile(scalesPath, multiPart);  // parent сразу
+    QFile* file = new QFile(scalesPath, multiPart);  // Parent immediately
     if (!file->open(QIODevice::ReadOnly)) {
         qWarning() << "sendImage: cannot open" << scalesPath
                    << file->errorString();
-        delete multiPart;  // удалит и file как дочерний
+        delete multiPart;  // Will delete file as a child
         return;
     }
     filePart.setBodyDevice(file);
