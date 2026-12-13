@@ -6,11 +6,10 @@
 
 namespace WebSocket {
 
-WebSocketClient::WebSocketClient(const QUrl &url,
+WebSocketClient::WebSocketClient(const QUrl& url,
                                  std::function<void(Message)> callBack,
-                                 QObject *parent)
+                                 QObject* parent)
     : QObject(parent), m_socket(), m_callBack(callBack) {
-
     connect(
         &m_socket,
         QOverload<QAbstractSocket::SocketError>::of(&QWebSocket::errorOccurred),
@@ -23,8 +22,8 @@ WebSocketClient::WebSocketClient(const QUrl &url,
             &WebSocketClient::OnCloseConnection);
 
     connect(&m_socket,
-            QOverload<const QList<QSslError> &>::of(&QWebSocket::sslErrors), this,
-            &WebSocketClient::handle_ssl_errors);
+            QOverload<const QList<QSslError>&>::of(&QWebSocket::sslErrors),
+            this, &WebSocketClient::handle_ssl_errors);
 
     qDebug() << "websocket path " << url.path();
     qDebug() << "websocket port " << url.port();
@@ -36,7 +35,7 @@ WebSocketClient::WebSocketClient(const QUrl &url,
 
 WebSocketClient::~WebSocketClient() {};
 
-void WebSocketClient::SendTextMessage(const QString &msg) {
+void WebSocketClient::SendTextMessage(const QString& msg) {
     qDebug() << msg;
     qDebug() << "Sended bytes : " << m_socket.sendTextMessage(msg);
 }
@@ -48,7 +47,9 @@ void WebSocketClient::OnNewConnection() {
             &WebSocketClient::OnTextMessageRecieved);
 }
 
-void WebSocketClient::OnCloseConnection() { qDebug() << "Closed Connection"; }
+void WebSocketClient::OnCloseConnection() {
+    qDebug() << "Closed Connection";
+}
 
 void WebSocketClient::OnTextMessageRecieved(QString message) {
     qDebug() << "[TIME] WS raw frame:" << message;
@@ -63,7 +64,7 @@ void WebSocketClient::OnTextMessageRecieved(QString message) {
 
     QJsonArray array = rootObject.value("attachments").toArray();
 
-    foreach (const QJsonValue &value, array) {
+    foreach (const QJsonValue& value, array) {
         msg.attachments.push_back(value.toString());
     }
 
@@ -84,9 +85,9 @@ void WebSocketClient::OnTextMessageRecieved(QString message) {
     m_callBack(msg);
 }
 
-void WebSocketClient::handle_ssl_errors(const QList<QSslError> &errors) {
+void WebSocketClient::handle_ssl_errors(const QList<QSslError>& errors) {
     Q_UNUSED(errors);
     qDebug() << "SSL";
     m_socket.ignoreSslErrors();
 }
-} // namespace WebSocket
+}  // namespace WebSocket

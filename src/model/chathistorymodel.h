@@ -25,17 +25,18 @@ public:
     };
 
     /// No default argument on purpose, see ContactsModel
-    explicit ChatHistoryModel(QObject *parent);
-    /// QML_SINGLETON factory: gives the QML engine the one ChatHistoryModel that
-    /// main() created
-    static ChatHistoryModel *create(QQmlEngine *, QJSEngine *);
+    explicit ChatHistoryModel(QObject* parent);
+    /// QML_SINGLETON factory: gives the QML engine the one ChatHistoryModel
+    /// that main() created
+    static ChatHistoryModel* create(QQmlEngine*, QJSEngine*);
 
-    /// returns the information about message by index and role (index represents
-    /// the message, role represents the exact info about the message)
-    QVariant data(const QModelIndex &index = {},
+    /// returns the information about message by index and role (index
+    /// represents the message, role represents the exact info about the
+    /// message)
+    QVariant data(const QModelIndex& index = {},
                   int role = Qt::DisplayRole) const override;
     /// Returns the current model size
-    int rowCount(const QModelIndex &parent = {}) const override;
+    int rowCount(const QModelIndex& parent = {}) const override;
     /// Defines the information about the model element (i.e. message)
     QHash<int, QByteArray> roleNames() const override;
     /// Changes the curretn model data source, i.e. set up a new dialog
@@ -43,8 +44,9 @@ public:
     /// Returns curretn data source
     std::shared_ptr<Dialog> dataSource() const;
 
-    // Connected to the signals of the DialogsManager: when a message is added to
-    // the shown chat, only one row is inserted instead of resetting the model
+    // Connected to the signals of the DialogsManager: when a message is added
+    // to the shown chat, only one row is inserted instead of resetting the
+    // model
     void OnMessageAboutToBeAdded(int chatId, int row);
     void OnMessageAdded(int chatId);
 

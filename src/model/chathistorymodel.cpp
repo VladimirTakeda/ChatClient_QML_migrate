@@ -9,8 +9,9 @@ namespace {
 const QString timeFormat = "h:mm AP";
 }
 
-ChatHistoryModel::ChatHistoryModel(QObject *parent)
-    : QAbstractListModel{parent}, m_signalConnected{false}
+ChatHistoryModel::ChatHistoryModel(QObject* parent)
+    : QAbstractListModel{parent},
+      m_signalConnected{false}
 
 {
     Q_ASSERT_X(!s_instance, "ChatHistoryModel",
@@ -18,21 +19,21 @@ ChatHistoryModel::ChatHistoryModel(QObject *parent)
     s_instance = this;
 }
 
-ChatHistoryModel *ChatHistoryModel::create(QQmlEngine *, QJSEngine *) {
+ChatHistoryModel* ChatHistoryModel::create(QQmlEngine*, QJSEngine*) {
     return ExposeExistingInstance(s_instance.data());
 }
 
-int ChatHistoryModel::rowCount(const QModelIndex &parent) const {
+int ChatHistoryModel::rowCount(const QModelIndex& parent) const {
     Q_UNUSED(parent)
     return m_chatHistory ? m_chatHistory->Size() : 0;
 }
 
-QVariant ChatHistoryModel::data(const QModelIndex &index, int role) const {
+QVariant ChatHistoryModel::data(const QModelIndex& index, int role) const {
     if (!m_chatHistory || index.row() < 0 ||
         index.row() >= static_cast<int>(m_chatHistory->Size()))
         return {};
 
-    const auto &message = (*m_chatHistory)[index.row()];
+    const auto& message = (*m_chatHistory)[index.row()];
     if (role == MessageRole)
         return message->text;
     if (role == IsMyMessageRole) {
@@ -60,7 +61,7 @@ QHash<int, QByteArray> ChatHistoryModel::roleNames() const {
         {IsMyMessageRole, "isMyMessage"},
         {AttachmentRole, "attachments"},
         {MessageTimeRole, "messageTime"},
-        };
+    };
     return roles;
 }
 
@@ -69,7 +70,7 @@ std::shared_ptr<Dialog> ChatHistoryModel::dataSource() const {
 }
 
 void ChatHistoryModel::SetDataSource(std::shared_ptr<Dialog> manager) {
-    beginResetModel(); // reset data of model
+    beginResetModel();  // reset data of model
     m_chatHistory = manager;
     m_signalConnected = true;
     endResetModel();

@@ -40,7 +40,7 @@ std::vector<UserInfo> ParseUsers(QByteArray reply) {
     QJsonArray array = rootObject.value("users").toArray();
     std::vector<UserInfo> answer;
     int currUserId = getCurrUserId();
-    for (const auto &value : std::as_const(array)) {
+    for (const auto& value : std::as_const(array)) {
         QJsonObject obj = value.toObject();
         if (obj["id"].toInt() != currUserId)
             answer.emplace_back(obj["id"].toInt(), obj["nickname"].toString());
@@ -48,17 +48,20 @@ std::vector<UserInfo> ParseUsers(QByteArray reply) {
     return answer;
 }
 
-} // namespace
+}  // namespace
 
 ChatClient::ChatClient(std::shared_ptr<ContactsModel> contactsModel,
                        std::shared_ptr<SearchModel> searchModel,
                        std::shared_ptr<ChatHistoryModel> chatHistoryModel,
-                       QObject *parent)
-    : QObject(parent), m_httpClient(std::make_shared<HttpClient>()),
-    m_dialogsManager(std::make_shared<DialogsManager>()),
-    m_contactsModel(contactsModel), m_searchModel(searchModel),
-    m_chatHistoryModel(chatHistoryModel) {
-    Q_ASSERT_X(!s_instance, "ChatClient", "ChatClient must be created only once");
+                       QObject* parent)
+    : QObject(parent),
+      m_httpClient(std::make_shared<HttpClient>()),
+      m_dialogsManager(std::make_shared<DialogsManager>()),
+      m_contactsModel(contactsModel),
+      m_searchModel(searchModel),
+      m_chatHistoryModel(chatHistoryModel) {
+    Q_ASSERT_X(!s_instance, "ChatClient",
+               "ChatClient must be created only once");
     s_instance = this;
 
     loadDialogs();
@@ -71,7 +74,8 @@ ChatClient::ChatClient(std::shared_ptr<ContactsModel> contactsModel,
     // A new message of the open chat is shown by inserting one row into the
     // history. (ContactsModel subscribes to the manager by itself)
     connect(m_dialogsManager.get(), &DialogsManager::messageAboutToBeAdded,
-            m_chatHistoryModel.get(), &ChatHistoryModel::OnMessageAboutToBeAdded);
+            m_chatHistoryModel.get(),
+            &ChatHistoryModel::OnMessageAboutToBeAdded);
     connect(m_dialogsManager.get(), &DialogsManager::messageAdded,
             m_chatHistoryModel.get(), &ChatHistoryModel::OnMessageAdded);
 }
@@ -79,15 +83,15 @@ ChatClient::ChatClient(std::shared_ptr<ContactsModel> contactsModel,
 // need because of std::unique_ptr<WebSocket::WebSocketClient> m_client field
 ChatClient::~ChatClient() {};
 
-ChatClient *ChatClient::create(QQmlEngine *, QJSEngine *) {
+ChatClient* ChatClient::create(QQmlEngine*, QJSEngine*) {
     return ExposeExistingInstance(s_instance.data());
 }
 
 void ChatClient::SetUpWSConnection() {
     QString url = QString("wss://%1/create?user_id=%2&device_id=%3")
-    .arg(host)
-        .arg(getCurrUserId())
-        .arg(getCurrDeviceId());
+                      .arg(host)
+                      .arg(getCurrUserId())
+                      .arg(getCurrDeviceId());
     m_client.reset(new WebSocket::WebSocketClient(
         QUrl(url),
         std::bind(&ChatClient::GotNewMessage, this, std::placeholders::_1)));
@@ -127,23 +131,26 @@ void ChatClient::GotNewMessage(WebSocket::Message msg) {
         qDebug() << "We are inside the lambda";
         if (!m_dialogsManager->IsChatExist(msg.chatTo)) {
             if (!msg.chatName.has_value() || msg.chatName->isEmpty()) {
-                qWarning() << "[EMPTY-NAME] GotNewMessage: inbound WebSocket Message "
-                              "has empty chatName."
-                           << "has_value=" << msg.chatName.has_value()
-                           << "userFrom=" << msg.userFrom << "chatTo=" << msg.chatTo;
+                qWarning()
+                    << "[EMPTY-NAME] GotNewMessage: inbound WebSocket Message "
+                       "has empty chatName."
+                    << "has_value=" << msg.chatName.has_value()
+                    << "userFrom=" << msg.userFrom << "chatTo=" << msg.chatTo;
             }
             m_dialogsManager->CreateNewChat(msg.userFrom, msg.chatTo,
                                             msg.chatName.value());
         }
         qDebug() << "[TIME] ChatClient::GotNewMessage storing msg.time valid="
-                 << msg.time.isValid() << "value=" << msg.time.toString(Qt::ISODate)
-                 << "chatTo=" << msg.chatTo << "isMyMessage=" << msg.isMyMessage;
+                 << msg.time.isValid()
+                 << "value=" << msg.time.toString(Qt::ISODate)
+                 << "chatTo=" << msg.chatTo
+                 << "isMyMessage=" << msg.isMyMessage;
         // a message of the open chat doesn't raise the unread counter
         const bool isSelectedDialog =
             m_currChat && m_currChat->m_chatId == msg.chatTo;
         // The manager moves the chat to the top, adds the message and tells the
-        // models what has changed, so they are not reset. The highlighted row of
-        // the list follows its chat by itself
+        // models what has changed, so they are not reset. The highlighted row
+        // of the list follows its chat by itself
         m_dialogsManager->AddMessage(
             msg.chatTo, {msg.text, msg.isMyMessage, msg.time, msg.attachments},
             !isSelectedDialog);
@@ -176,9 +183,9 @@ bool ChatClient::isUserRegistered() {
 #endif
 
 #ifdef Q_OS_MAC
-    QSettings settings(QCoreApplication::applicationDirPath() +
-                           "/../../../settings.ini",
-                       QSettings::IniFormat);
+    QSettings settings(
+        QCoreApplication::applicationDirPath() + "/../../../settings.ini",
+        QSettings::IniFormat);
 #endif
 
     qDebug() << "curr path" << settings.fileName();
@@ -190,7 +197,7 @@ bool ChatClient::isUserRegistered() {
     return IsRegistered;
 }
 
-void ChatClient::sendNewMessage(const QString &message,
+void ChatClient::sendNewMessage(const QString& message,
                                 QVector<QString> attachments) {
     qDebug() << __FUNCTION__ << " ???? ";
     QJsonObject obj;
@@ -201,7 +208,7 @@ void ChatClient::sendNewMessage(const QString &message,
 
     QJsonArray jsonArray;
 
-    for (const auto &elem : attachments) {
+    for (const auto& elem : attachments) {
         jsonArray.append(elem);
     }
 
@@ -212,7 +219,7 @@ void ChatClient::sendNewMessage(const QString &message,
     m_client->SendTextMessage(doc.toJson(QJsonDocument::Compact));
 }
 
-void ChatClient::DownLoadAttachments(const QString &attachedFileName) {
+void ChatClient::DownLoadAttachments(const QString& attachedFileName) {
     QString fileName = QString("QCoreApplication::applicationDirPath()") +
                        "/../../../images/" + attachedFileName;
     if (!QFile::exists(fileName)) {
@@ -232,7 +239,7 @@ void ChatClient::DownLoadAttachments(const QString &attachedFileName) {
         request.setUrl(url);
         request.setRawHeader("Content-Type", "application/json");
         std::vector<std::pair<std::string, QVariant>> properties = {
-                                                                     {"attachmentName", attachedFileName}};
+            {"attachmentName", attachedFileName}};
         m_httpClient->sendHttpRequest(
             std::move(request), std::move(data), properties,
             std::bind(&ChatClient::DownLoadAttachmentsReply, this,
@@ -255,13 +262,16 @@ QString ChatClient::currentChatName() const {
     return m_currChat ? m_currChat->GetName() : QString();
 }
 
-QString ChatClient::currentUserName() const { return getCurrUserName(); }
+QString ChatClient::currentUserName() const {
+    return getCurrUserName();
+}
 
 void ChatClient::logout() {
     qDebug() << "logout";
     m_client.reset();
     m_currChat.reset();
-    m_dialogsManager->Clear(); // ContactsModel is reset by the manager's signals
+    m_dialogsManager
+        ->Clear();  // ContactsModel is reset by the manager's signals
     m_chatHistoryModel->SetDataSource(nullptr);
 
 #ifdef Q_OS_WIN
@@ -271,7 +281,8 @@ void ChatClient::logout() {
     QDir(basePath + "/images").removeRecursively();
 #endif
 #ifdef Q_OS_MAC
-    const QString basePath = QCoreApplication::applicationDirPath() + "/../../..";
+    const QString basePath =
+        QCoreApplication::applicationDirPath() + "/../../..";
     QFile::remove(basePath + "/settings.ini");
     QFile::remove(basePath + "/dialogs");
     QDir(basePath + "/images").removeRecursively();
@@ -282,12 +293,14 @@ void ChatClient::logout() {
     emit goToStartWidget();
 }
 
-QString ScaleSizeImage(const QString &filePath) {
+QString ScaleSizeImage(const QString& filePath) {
     QPixmap pixmap(QUrl(filePath).toLocalFile());
     if (pixmap.width() > 640 || pixmap.height() > 640) {
         // Уменьшение изображения
-        qreal scaleFactor = qMin(640.0 / pixmap.width(), 640.0 / pixmap.height());
-        pixmap = pixmap.scaled(pixmap.size() * scaleFactor, Qt::KeepAspectRatio);
+        qreal scaleFactor =
+            qMin(640.0 / pixmap.width(), 640.0 / pixmap.height());
+        pixmap =
+            pixmap.scaled(pixmap.size() * scaleFactor, Qt::KeepAspectRatio);
     }
     // Сохранение изображения
     QFileInfo originalFileInfo(filePath);
@@ -298,14 +311,14 @@ QString ScaleSizeImage(const QString &filePath) {
                        "/../../../images/" + originalFileName;
 
     QFileInfo fileInfo(fileName);
-    QDir().mkpath(fileInfo.absolutePath()); // Создаем папку, если её нет
+    QDir().mkpath(fileInfo.absolutePath());  // Создаем папку, если её нет
 
     if (!pixmap.toImage().save(fileName))
         qDebug() << "Alarm";
     return fileName;
 }
 
-void ChatClient::sendImage(const QString &path, const QString &message) {
+void ChatClient::sendImage(const QString& path, const QString& message) {
     if (path.isEmpty() && message.isEmpty())
         return;
     QString scalesPath = path;
@@ -313,17 +326,19 @@ void ChatClient::sendImage(const QString &path, const QString &message) {
         scalesPath = ScaleSizeImage(path);
     }
 
-    QHttpMultiPart *multiPart = new QHttpMultiPart(QHttpMultiPart::FormDataType);
+    QHttpMultiPart* multiPart =
+        new QHttpMultiPart(QHttpMultiPart::FormDataType);
 
     QHttpPart filePart;
     filePart.setHeader(
         QNetworkRequest::ContentDispositionHeader,
         QVariant("form-data; name=\"file\"; filename=\"" + scalesPath + "\""));
 
-    QFile *file = new QFile(scalesPath, multiPart); // parent сразу
+    QFile* file = new QFile(scalesPath, multiPart);  // parent сразу
     if (!file->open(QIODevice::ReadOnly)) {
-        qWarning() << "sendImage: cannot open" << scalesPath << file->errorString();
-        delete multiPart; // удалит и file как дочерний
+        qWarning() << "sendImage: cannot open" << scalesPath
+                   << file->errorString();
+        delete multiPart;  // удалит и file как дочерний
         return;
     }
     filePart.setBodyDevice(file);
@@ -346,13 +361,13 @@ void ChatClient::sendImage(const QString &path, const QString &message) {
     QNetworkRequest request(url);
 
     std::vector<std::pair<std::string, QVariant>> properties = {
-                                                                 {"message", message}};
+        {"message", message}};
     m_httpClient->sendHttpRequest(
         std::move(request), multiPart, properties,
         std::bind(&ChatClient::SendImageReply, this, std::placeholders::_1));
 }
 
-void ChatClient::SendImageReply(QNetworkReply *reply) {
+void ChatClient::SendImageReply(QNetworkReply* reply) {
     if (reply->error() == QNetworkReply::NoError) {
         QJsonDocument itemDoc = QJsonDocument::fromJson(reply->readAll());
         QJsonObject rootObject = itemDoc.object();
@@ -364,7 +379,7 @@ void ChatClient::SendImageReply(QNetworkReply *reply) {
     }
 }
 
-void ChatClient::LookingForPeople(const QString &prefix) {
+void ChatClient::LookingForPeople(const QString& prefix) {
     if (prefix.isEmpty())
         return;
 
@@ -390,7 +405,7 @@ void ChatClient::LookingForPeople(const QString &prefix) {
                                             this, std::placeholders::_1));
 }
 
-void ChatClient::LookingForPeopleReply(QNetworkReply *reply) {
+void ChatClient::LookingForPeopleReply(QNetworkReply* reply) {
     if (reply->error() == QNetworkReply::NoError) {
         qDebug() << "got search reques";
         SetSearchResults(ParseUsers(reply->readAll()));
@@ -399,7 +414,7 @@ void ChatClient::LookingForPeopleReply(QNetworkReply *reply) {
     }
 }
 
-void ChatClient::SetSearchResults(std::vector<UserInfo> &&results) {
+void ChatClient::SetSearchResults(std::vector<UserInfo>&& results) {
     m_searchModel->SetDataSource(std::move(results));
 }
 
@@ -415,8 +430,8 @@ void ChatClient::SetNewDialog(int index_) {
 
     if (login.isEmpty()) {
         qWarning()
-        << "[EMPTY-NAME] SetNewDialog: SearchModel ChatNameRole is empty."
-        << "searchIndex=" << index_ << "userId=" << userId;
+            << "[EMPTY-NAME] SetNewDialog: SearchModel ChatNameRole is empty."
+            << "searchIndex=" << index_ << "userId=" << userId;
     }
 
     if (!m_dialogsManager->IsDialogWithUserExist(userId)) {
@@ -424,10 +439,12 @@ void ChatClient::SetNewDialog(int index_) {
     } else {
         // set curr dialiog with userId
         m_currChat =
-            *m_dialogsManager->m_IdToDialog[m_dialogsManager->m_UserToChat[userId]];
+            *m_dialogsManager
+                 ->m_IdToDialog[m_dialogsManager->m_UserToChat[userId]];
         int indexDialog = std::distance(
             m_dialogsManager->m_modelData.begin(),
-            m_dialogsManager->m_IdToDialog[m_dialogsManager->m_UserToChat[userId]]);
+            m_dialogsManager
+                ->m_IdToDialog[m_dialogsManager->m_UserToChat[userId]]);
         qDebug() << "chat already created: " << indexDialog;
         emit dialogIndexChanged(indexDialog);
         m_chatHistoryModel->SetDataSource(m_currChat);
@@ -435,8 +452,9 @@ void ChatClient::SetNewDialog(int index_) {
     }
 }
 
-void ChatClient::SendCreateDialogReq(int fromUser, int toUser,
-                                     const QString &toUserName) {
+void ChatClient::SendCreateDialogReq(int fromUser,
+                                     int toUser,
+                                     const QString& toUserName) {
     QNetworkRequest request;
 
     QJsonObject obj;
@@ -454,13 +472,13 @@ void ChatClient::SendCreateDialogReq(int fromUser, int toUser,
     request.setRawHeader("Content-Type", "application/json");
 
     std::vector<std::pair<std::string, QVariant>> properties = {
-                                                                 {"toUserId", toUser}, {"toUserName", toUserName}};
+        {"toUserId", toUser}, {"toUserName", toUserName}};
     m_httpClient->sendHttpRequest(
         std::move(request), std::move(data), properties,
         std::bind(&ChatClient::CreateChatReply, this, std::placeholders::_1));
 }
 
-void ChatClient::CreateChatReply(QNetworkReply *reply) {
+void ChatClient::CreateChatReply(QNetworkReply* reply) {
     if (reply->error() == QNetworkReply::NoError) {
         QJsonDocument itemDoc = QJsonDocument::fromJson(reply->readAll());
         QJsonObject rootObject = itemDoc.object();
@@ -484,11 +502,12 @@ void ChatClient::CreateChatReply(QNetworkReply *reply) {
     }
 }
 
-void ChatClient::DownLoadAttachmentsReply(QNetworkReply *reply) {
+void ChatClient::DownLoadAttachmentsReply(QNetworkReply* reply) {
     if (reply->error() == QNetworkReply::NoError) {
         QByteArray data = reply->readAll();
         qDebug() << "size byteArray" << data.size();
-        QDir().mkpath(QCoreApplication::applicationDirPath() + "/../../../images/");
+        QDir().mkpath(QCoreApplication::applicationDirPath() +
+                      "/../../../images/");
         QFile file(QString(QCoreApplication::applicationDirPath()) +
                    "/../../../images/" +
                    reply->property("attachmentName").toString());
@@ -515,9 +534,11 @@ m_popUp->show();*/
 }
 #endif
 
-QString ChatClient::SearchPrefix() const { return m_SearchPrefix; }
+QString ChatClient::SearchPrefix() const {
+    return m_SearchPrefix;
+}
 
-void ChatClient::setSearchPrefix(const QString &newSearchPrefix) {
+void ChatClient::setSearchPrefix(const QString& newSearchPrefix) {
     if (m_SearchPrefix == newSearchPrefix)
         return;
     m_SearchPrefix = newSearchPrefix;
@@ -525,7 +546,7 @@ void ChatClient::setSearchPrefix(const QString &newSearchPrefix) {
     emit SearchPrefixChanged();
 }
 
-void ChatClient::registerUser(const QString &login, const QString &password) {
+void ChatClient::registerUser(const QString& login, const QString& password) {
     QNetworkRequest request;
 
     QJsonObject requestData;
@@ -551,7 +572,7 @@ void ChatClient::registerUser(const QString &login, const QString &password) {
         std::bind(&ChatClient::RegisterUserReply, this, std::placeholders::_1));
 }
 
-void ChatClient::RegisterUserReply(QNetworkReply *reply) {
+void ChatClient::RegisterUserReply(QNetworkReply* reply) {
     if (reply->error() == QNetworkReply::NoError) {
         QJsonDocument itemDoc = QJsonDocument::fromJson(reply->readAll());
         QJsonObject rootObject = itemDoc.object();
@@ -567,17 +588,18 @@ void ChatClient::RegisterUserReply(QNetworkReply *reply) {
     }
 }
 
-void ChatClient::SaveUserInfo(int userId, const QString &deviceId,
-                              const QString &userName) {
+void ChatClient::SaveUserInfo(int userId,
+                              const QString& deviceId,
+                              const QString& userName) {
 #ifdef Q_OS_WIN
     QSettings settings(QCoreApplication::applicationDirPath() + "/settings.ini",
                        QSettings::IniFormat);
 #endif
 
 #ifdef Q_OS_MAC
-    QSettings settings(QCoreApplication::applicationDirPath() +
-                           "/../../../settings.ini",
-                       QSettings::IniFormat);
+    QSettings settings(
+        QCoreApplication::applicationDirPath() + "/../../../settings.ini",
+        QSettings::IniFormat);
 #endif
     settings.setValue("userId", userId);
     settings.setValue("deviceId", deviceId);

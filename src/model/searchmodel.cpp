@@ -1,16 +1,17 @@
 #include "searchmodel.h"
 #include <src/utils/qmlsingleton.h>
 
-UserInfo::UserInfo(int userId, QString &&userNickname)
+UserInfo::UserInfo(int userId, QString&& userNickname)
     : m_userLogin(std::move(userNickname)), m_userId(userId) {}
 
-bool operator==(const UserInfo &left, const UserInfo &right) {
+bool operator==(const UserInfo& left, const UserInfo& right) {
     return left.m_userId == right.m_userId &&
            left.m_userLogin == right.m_userLogin;
 }
 
-SearchModel::SearchModel(QObject *parent)
-    : QAbstractListModel{parent}, m_signalConnected{false}
+SearchModel::SearchModel(QObject* parent)
+    : QAbstractListModel{parent},
+      m_signalConnected{false}
 
 {
     Q_ASSERT_X(!s_instance, "SearchModel",
@@ -18,20 +19,21 @@ SearchModel::SearchModel(QObject *parent)
     s_instance = this;
 }
 
-SearchModel *SearchModel::create(QQmlEngine *, QJSEngine *) {
+SearchModel* SearchModel::create(QQmlEngine*, QJSEngine*) {
     return ExposeExistingInstance(s_instance.data());
 }
 
-int SearchModel::rowCount(const QModelIndex &parent) const {
+int SearchModel::rowCount(const QModelIndex& parent) const {
     Q_UNUSED(parent);
     return m_foundedUsers.size();
 }
 
-QVariant SearchModel::data(const QModelIndex &index, int role) const {
-    if (index.row() < 0 || index.row() >= static_cast<int>(m_foundedUsers.size()))
+QVariant SearchModel::data(const QModelIndex& index, int role) const {
+    if (index.row() < 0 ||
+        index.row() >= static_cast<int>(m_foundedUsers.size()))
         return {};
 
-    const auto &user = m_foundedUsers[index.row()];
+    const auto& user = m_foundedUsers[index.row()];
     if (role == ChatNameRole)
         return user.m_userLogin;
     if (role == UserIdRole)
@@ -45,11 +47,11 @@ QHash<int, QByteArray> SearchModel::roleNames() const {
     return roles;
 }
 
-const std::vector<UserInfo> &SearchModel::dataSource() const {
+const std::vector<UserInfo>& SearchModel::dataSource() const {
     return m_foundedUsers;
 }
 
-void SearchModel::SetDataSource(std::vector<UserInfo> &&results) {
+void SearchModel::SetDataSource(std::vector<UserInfo>&& results) {
     if (m_foundedUsers != results) {
         beginResetModel();
         m_foundedUsers = std::move(results);
@@ -58,4 +60,6 @@ void SearchModel::SetDataSource(std::vector<UserInfo> &&results) {
     }
 }
 
-void SearchModel::selectUser(int index) { emit userSelected(index); }
+void SearchModel::selectUser(int index) {
+    emit userSelected(index);
+}

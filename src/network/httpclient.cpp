@@ -4,18 +4,19 @@
 #include <QVariant>
 #include <vector>
 
-HttpClient::HttpClient(QObject *parent) : QObject(parent) {
+HttpClient::HttpClient(QObject* parent) : QObject(parent) {
     m_networkManager = new QNetworkAccessManager(this);
     connect(m_networkManager, &QNetworkAccessManager::finished, this,
             &HttpClient::onRequestFinished);
 }
 
 void HttpClient::sendHttpRequest(
-    QNetworkRequest &&request, QByteArray &&data,
-    const std::vector<std::pair<std::string, QVariant>> &properties,
-    std::function<void(QNetworkReply *)> callBack) {
-    QNetworkReply *reply = m_networkManager->post(request, data);
-    for (const auto &[key, value] : properties) {
+    QNetworkRequest&& request,
+    QByteArray&& data,
+    const std::vector<std::pair<std::string, QVariant>>& properties,
+    std::function<void(QNetworkReply*)> callBack) {
+    QNetworkReply* reply = m_networkManager->post(request, data);
+    for (const auto& [key, value] : properties) {
         reply->setProperty(key.c_str(), value);
     }
     m_reqToFunc[reply] = callBack;
@@ -24,11 +25,12 @@ void HttpClient::sendHttpRequest(
 }
 
 void HttpClient::sendHttpRequest(
-    QNetworkRequest &&request, QHttpMultiPart *multipart,
-    const std::vector<std::pair<std::string, QVariant>> &properties,
-    std::function<void(QNetworkReply *)> callBack) {
-    QNetworkReply *reply = m_networkManager->post(request, multipart);
-    for (const auto &[key, value] : properties) {
+    QNetworkRequest&& request,
+    QHttpMultiPart* multipart,
+    const std::vector<std::pair<std::string, QVariant>>& properties,
+    std::function<void(QNetworkReply*)> callBack) {
+    QNetworkReply* reply = m_networkManager->post(request, multipart);
+    for (const auto& [key, value] : properties) {
         reply->setProperty(key.c_str(), value);
     }
     m_reqToFunc[reply] = callBack;
@@ -36,7 +38,7 @@ void HttpClient::sendHttpRequest(
     connect(reply, &QNetworkReply::sslErrors, this, &HttpClient::onSslErrors);
 }
 
-void HttpClient::onRequestFinished(QNetworkReply *reply) {
+void HttpClient::onRequestFinished(QNetworkReply* reply) {
     if (reply->error() == QNetworkReply::NoError) {
         m_reqToFunc[reply](reply);
     } else {
@@ -45,7 +47,7 @@ void HttpClient::onRequestFinished(QNetworkReply *reply) {
 }
 
 void HttpClient::onSslErrors(QList<QSslError> errors) {
-    for (const QSslError &error : errors) {
+    for (const QSslError& error : errors) {
         qDebug() << "SSL error: " << error.errorString();
     }
 }

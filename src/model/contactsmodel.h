@@ -23,19 +23,20 @@ public:
     };
 
     /// No default argument on purpose: a default-constructible QML_SINGLETON is
-    /// created by the QML engine with `new`, ignoring create(), and QML would get
-    /// a second, empty model (see qmlsingleton.h)
-    explicit ContactsModel(QObject *parent);
+    /// created by the QML engine with `new`, ignoring create(), and QML would
+    /// get a second, empty model (see qmlsingleton.h)
+    explicit ContactsModel(QObject* parent);
     /// QML_SINGLETON factory: gives the QML engine the one ContactsModel that
     /// main() created
-    static ContactsModel *create(QQmlEngine *, QJSEngine *);
+    static ContactsModel* create(QQmlEngine*, QJSEngine*);
 
-    /// returns the information about contact by index and role (index represents
-    /// the contact, role represents the exact info about the contact)
-    QVariant data(const QModelIndex &index = {},
+    /// returns the information about contact by index and role (index
+    /// represents the contact, role represents the exact info about the
+    /// contact)
+    QVariant data(const QModelIndex& index = {},
                   int role = Qt::DisplayRole) const override;
 
-    int rowCount(const QModelIndex &parent = {}) const override;
+    int rowCount(const QModelIndex& parent = {}) const override;
     QHash<int, QByteArray> roleNames() const override;
     /// Changes the curretn model data source
     void SetDataSource(std::shared_ptr<DialogsManager>);

@@ -1,21 +1,21 @@
 #include "../utils/utils.h"
 
-#include "dialog.h"
 #include <QIODevice>
 #include <limits>
+#include "dialog.h"
 
 namespace {
 /// A size read from the file cannot be bigger than the amount of bytes that are
 /// left in it, otherwise the file is corrupted (or cut). It also has to fit
 /// into int, which readRawData() takes.
-bool IsPlausibleSize(QDataStream &in, uint64_t size) {
+bool IsPlausibleSize(QDataStream& in, uint64_t size) {
     return in.status() == QDataStream::Ok && in.device() != nullptr &&
            size <= static_cast<uint64_t>(in.device()->bytesAvailable()) &&
            size <= static_cast<uint64_t>(std::numeric_limits<int>::max());
 }
-} // namespace
+}  // namespace
 
-QDataStream &operator<<(QDataStream &out, const Message &message) {
+QDataStream& operator<<(QDataStream& out, const Message& message) {
     out << message.isMyMessage;
     const QByteArray text = message.text.toUtf8();
     out << static_cast<uint64_t>(text.size());
@@ -23,14 +23,14 @@ QDataStream &operator<<(QDataStream &out, const Message &message) {
     out << message.time;
 
     out << static_cast<uint64_t>(message.attachments.size());
-    for (const auto &elem : message.attachments) {
+    for (const auto& elem : message.attachments) {
         out << elem;
     }
 
     return out;
 }
 
-QDataStream &operator>>(QDataStream &in, Message &message) {
+QDataStream& operator>>(QDataStream& in, Message& message) {
     in >> message.isMyMessage;
     uint64_t size = 0;
     in >> size;
@@ -69,16 +69,20 @@ QDataStream &operator>>(QDataStream &in, Message &message) {
 
 Dialog::Dialog() {};
 
-Dialog::Dialog(int64_t chatId, const QString &name)
+Dialog::Dialog(int64_t chatId, const QString& name)
     : m_unreadCount(0), m_chatId(chatId), m_dialogName(name) {}
 
-size_t Dialog::Size() const { return m_messages.size(); }
+size_t Dialog::Size() const {
+    return m_messages.size();
+}
 
-void Dialog::addMessage(const Message &msg) {
+void Dialog::addMessage(const Message& msg) {
     m_messages.push_back(std::make_shared<Message>(msg));
 }
 
-int Dialog::GetChatId() const { return m_chatId; }
+int Dialog::GetChatId() const {
+    return m_chatId;
+}
 
 QString Dialog::GetName() const {
     if (m_dialogName.has_value())
@@ -90,7 +94,9 @@ std::shared_ptr<Message> Dialog::GetLastMessage() const {
     return m_messages.empty() ? nullptr : m_messages.back();
 }
 
-int Dialog::GetUnreadCount() const { return m_unreadCount; }
+int Dialog::GetUnreadCount() const {
+    return m_unreadCount;
+}
 
 std::shared_ptr<Message> Dialog::operator[](size_t index) const {
     if (index >= static_cast<size_t>(m_messages.size()))
@@ -98,7 +104,7 @@ std::shared_ptr<Message> Dialog::operator[](size_t index) const {
     return m_messages[index];
 }
 
-QDataStream &operator<<(QDataStream &out, const Dialog &dialog) {
+QDataStream& operator<<(QDataStream& out, const Dialog& dialog) {
     out << dialog.m_chatId;
     out << dialog.m_unreadCount;
     out << dialog.m_dialogName;
@@ -106,13 +112,13 @@ QDataStream &operator<<(QDataStream &out, const Dialog &dialog) {
 
     out << static_cast<uint64_t>(dialog.m_messages.size());
 
-    for (const std::shared_ptr<Message> &msg : dialog.m_messages) {
+    for (const std::shared_ptr<Message>& msg : dialog.m_messages) {
         out << *msg;
     }
     return out;
 }
 
-QDataStream &operator>>(QDataStream &in, Dialog &dialog) {
+QDataStream& operator>>(QDataStream& in, Dialog& dialog) {
     in >> dialog.m_chatId;
     in >> dialog.m_unreadCount;
     in >> dialog.m_dialogName;

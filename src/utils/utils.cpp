@@ -10,9 +10,9 @@ int getCurrUserId() {
 #endif
 
 #ifdef Q_OS_MAC
-    QSettings settings(QCoreApplication::applicationDirPath() +
-                           "/../../../settings.ini",
-                       QSettings::IniFormat);
+    QSettings settings(
+        QCoreApplication::applicationDirPath() + "/../../../settings.ini",
+        QSettings::IniFormat);
 #endif
     qDebug() << settings.fileName();
     return settings.value("userId").toInt();
@@ -25,9 +25,9 @@ QString getCurrDeviceId() {
 #endif
 
 #ifdef Q_OS_MAC
-    QSettings settings(QCoreApplication::applicationDirPath() +
-                           "/../../../settings.ini",
-                       QSettings::IniFormat);
+    QSettings settings(
+        QCoreApplication::applicationDirPath() + "/../../../settings.ini",
+        QSettings::IniFormat);
 #endif
     qDebug() << settings.fileName();
     return settings.value("deviceId").toString();
@@ -40,9 +40,9 @@ QString getCurrUserName() {
 #endif
 
 #ifdef Q_OS_MAC
-    QSettings settings(QCoreApplication::applicationDirPath() +
-                           "/../../../settings.ini",
-                       QSettings::IniFormat);
+    QSettings settings(
+        QCoreApplication::applicationDirPath() + "/../../../settings.ini",
+        QSettings::IniFormat);
 #endif
     qDebug() << settings.fileName();
     return settings.value("currUserName").toString();
