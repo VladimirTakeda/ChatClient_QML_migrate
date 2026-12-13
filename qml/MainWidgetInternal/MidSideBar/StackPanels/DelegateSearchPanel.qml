@@ -19,7 +19,7 @@ Rectangle{
         readonly property string pathSearchResultPanel: "qrc:/ChatClient/ChatClient_QML/qml/MainWidgetInternal/MidSideBar/StackPanels/SearchResultPanel.qml"
         onClicked:{
             console.log("current index", index)
-            SearchModel.onItemClicked(index)
+            SearchModel.selectUser(index)
             stackViewSearchPanel_id.replace(contactStack_id)
 
             searchPanel_id.innerSearch.messageBox_id.clear()

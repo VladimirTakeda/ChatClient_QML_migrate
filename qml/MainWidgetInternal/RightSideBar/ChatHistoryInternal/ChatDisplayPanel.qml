@@ -70,8 +70,8 @@ Item {
                     }
                     if (delegateRoot.hasText) {
                         var textPart = delegateRoot.wrapNeeded
-                            ? delegateRoot.maxBubbleWidth
-                            : delegateRoot.inlineWidth
+                                ? delegateRoot.maxBubbleWidth
+                                : delegateRoot.inlineWidth
                         if (delegateRoot.hasImage) {
                             return Math.max(image_id.width, textPart)
                         }
@@ -101,22 +101,22 @@ Item {
                         if (!delegateRoot.hasImage) return 0
                         var ar = sourceSize.width / sourceSize.height
                         return ar >= 1
-                            ? Math.min(400, sourceSize.width)
-                            : Math.min(300 * ar, sourceSize.width)
+                                ? Math.min(400, sourceSize.width)
+                                : Math.min(300 * ar, sourceSize.width)
                     }
                     height: {
                         if (!delegateRoot.hasImage) return 0
                         var ar = sourceSize.width / sourceSize.height
                         return ar >= 1
-                            ? width / ar
-                            : Math.min(300, sourceSize.height)
+                                ? width / ar
+                                : Math.min(300, sourceSize.height)
                     }
                     fillMode: Image.PreserveAspectFit
                     asynchronous: true
                     cache: true
                     source: delegateRoot.hasImage
-                        ? Qt.resolvedUrl(ChatHistoryModel.imagesPath + model.attachments[0])
-                        : ""
+                            ? Qt.resolvedUrl(ChatHistoryModel.imagesPath + model.attachments[0])
+                            : ""
 
                     layer.enabled: delegateRoot.hasImage
                     layer.effect: OpacityMask {
@@ -139,8 +139,8 @@ Item {
                     // On the inline path, reserve enough space on the right for the
                     // meta row so text and meta share the last line without overlap.
                     anchors.rightMargin: delegateRoot.wrapNeeded
-                        ? root_id._horizPad
-                        : (metaRow_id.implicitWidth + root_id._horizPad + 6)
+                                         ? root_id._horizPad
+                                         : (metaRow_id.implicitWidth + root_id._horizPad + 6)
                     anchors.top: image_id.visible ? image_id.bottom : parent.top
                     anchors.topMargin: root_id._vertPad
 
@@ -173,11 +173,11 @@ Item {
                     spacing: 3
                     anchors.right: parent.right
                     anchors.rightMargin: (delegateRoot.hasImage && !delegateRoot.hasText)
-                        ? 11
-                        : root_id._horizPad
+                                         ? 11
+                                         : root_id._horizPad
                     anchors.bottom: delegateRoot.wrapNeeded || (delegateRoot.hasImage && !delegateRoot.hasText)
-                        ? parent.bottom
-                        : messageText_id.bottom
+                                    ? parent.bottom
+                                    : messageText_id.bottom
                     anchors.bottomMargin: {
                         if (delegateRoot.hasImage && !delegateRoot.hasText) return 8
                         if (delegateRoot.wrapNeeded) return root_id._vertPad
@@ -187,10 +187,10 @@ Item {
                     Text {
                         text: model.messageTime || ""
                         color: (delegateRoot.hasImage && !delegateRoot.hasText)
-                            ? "#FFFFFF"
-                            : (delegateRoot.isMyMessage
-                               ? Style.bubble_meta_out_color
-                               : Style.bubble_meta_in_color)
+                               ? "#FFFFFF"
+                               : (delegateRoot.isMyMessage
+                                  ? Style.bubble_meta_out_color
+                                  : Style.bubble_meta_in_color)
                         font.family: root_id._chatFontFamily
                         font.pixelSize: root_id._metaPixelSize
                     }
@@ -198,8 +198,8 @@ Item {
                         visible: delegateRoot.isMyMessage
                         text: "✓"
                         color: (delegateRoot.hasImage && !delegateRoot.hasText)
-                            ? "#FFFFFF"
-                            : Style.bubble_meta_out_color
+                               ? "#FFFFFF"
+                               : Style.bubble_meta_out_color
                         font.family: root_id._chatFontFamily
                         font.pixelSize: root_id._metaPixelSize
                         font.bold: true
@@ -219,19 +219,34 @@ Item {
         model: ChatHistoryModel
         delegate: messageDelegate
 
+        // True while the list keeps the end of the chat in sight. It is switched on
+        // by scrollToBottom() and off when the user scrolls by hand. A single
+        // positionViewAtEnd() is not enough: rows with pictures change their height
+        // when the picture has been loaded (asynchronously), so the end moves away
+        // after the list was positioned and the last messages stay out of view.
+        property bool followEnd: false
+
+        onContentHeightChanged: {
+            if(followEnd)
+                positionViewAtEnd()
+        }
+
         ScrollBar.vertical: ScrollBar {
             active: pressed || listViewDisplayPanel_id.moving
             opacity: active ? 1 : 0
-            policy: ScrollBar.AsNeeded
-            width: 8
             background: Rectangle {
                 color: "#E0E0E0"
             }
+
+            // dragging the scroll bar is not reported by movementStarted
+            onPressedChanged: listViewDisplayPanel_id.followEnd = !pressed
+                              && listViewDisplayPanel_id.atYEnd()
         }
 
         Connections {
             target: ChatHistoryModel
             function onScrollToBottom() {
+                listViewDisplayPanel_id.followEnd = true
                 listViewDisplayPanel_id.positionViewAtEnd()
             }
         }

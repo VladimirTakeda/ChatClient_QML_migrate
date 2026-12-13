@@ -9,8 +9,8 @@ struct Message {
     bool isMyMessage;
     QDateTime time;
     QVector<QString> attachments;
-    friend QDataStream &operator<<(QDataStream &out, const Message &myClass);
-    friend QDataStream &operator>>(QDataStream &in, Message &myClass);
+    friend QDataStream& operator<<(QDataStream& out, const Message& myClass);
+    friend QDataStream& operator>>(QDataStream& in, Message& myClass);
 };
 
 class DialogsManager;
@@ -23,11 +23,11 @@ class Dialog {
 
 public:
     Dialog();
-    Dialog(int64_t chatId, const QString &name);
+    Dialog(int64_t chatId, const QString& name);
     /// @brief Returns a number of all messages in dialog
     size_t Size() const;
     /// @brief Adds a new message to dialog
-    void addMessage(const Message &msg);
+    void addMessage(const Message& msg);
     /// @brief Return chatId of curretn dialog
     int GetChatId() const;
     /// @brief Return the name of interlocutor in this dialog or the name of a
@@ -40,8 +40,8 @@ public:
     /// @brief Provide access to message by index
     std::shared_ptr<Message> operator[](size_t index) const;
 
-    friend QDataStream &operator<<(QDataStream &out, const Dialog &myClass);
-    friend QDataStream &operator>>(QDataStream &in, Dialog &myClass);
+    friend QDataStream& operator<<(QDataStream& out, const Dialog& myClass);
+    friend QDataStream& operator>>(QDataStream& in, Dialog& myClass);
 
 private:
     uint64_t m_unreadCount;

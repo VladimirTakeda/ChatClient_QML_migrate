@@ -6,33 +6,68 @@
 #include <QSaveFile>
 #include <QString>
 
-DialogsManager::DialogsManager(QObject *parent) : QObject(parent) {}
+DialogsManager::DialogsManager(QObject* parent) : QObject(parent) {}
 
-void DialogsManager::CreateNewChat(std::optional<int> userId, int chatId,
-                                   const QString &userToName) {
+void DialogsManager::CreateNewChat(std::optional<int> userId,
+                                   int chatId,
+                                   const QString& userToName) {
     if (userToName.isEmpty()) {
         qWarning() << "[EMPTY-NAME] DialogsManager::CreateNewChat called with "
                       "EMPTY userToName."
-                   << "userId=" << (userId ? QString::number(*userId) : "nullopt")
+                   << "userId="
+                   << (userId ? QString::number(*userId) : "nullopt")
                    << "chatId=" << chatId;
     }
     if (userId) {
         m_UserToChat[userId.value()] = chatId;
     }
+    emit dialogAboutToBeInserted(0);
     m_modelData.push_front(std::make_shared<Dialog>(chatId, userToName));
     m_IdToDialog.emplace(chatId, m_modelData.begin());
+    emit dialogInserted();
 }
 
-void DialogsManager::AddMessage(int chatId, const Message &msg) {
-    auto iter = m_IdToDialog.at(chatId);
-    std::shared_ptr<Dialog> dialog = *iter;
+void DialogsManager::AddMessage(int chatId,
+                                const Message& msg,
+                                bool markUnread) {
+    const auto iter = m_IdToDialog.at(chatId);
+    const std::shared_ptr<Dialog> dialog = *iter;
+
+    // 1. The chat goes to the top of the list. splice() relinks the node, so
+    // the iterator stored in m_IdToDialog stays valid
+    const int row = static_cast<int>(std::distance(m_modelData.begin(), iter));
+    if (row != 0) {
+        emit dialogAboutToBeMoved(row, 0);
+        m_modelData.splice(m_modelData.begin(), m_modelData, iter);
+        emit dialogMoved();
+    }
+
+    // 2. The message goes to the end of the chat
+    emit messageAboutToBeAdded(chatId, static_cast<int>(dialog->Size()));
     dialog->addMessage(msg);
-    m_modelData.erase(iter);
-    m_modelData.push_front(dialog);
-    m_IdToDialog[chatId] = m_modelData.begin();
+    emit messageAdded(chatId);
+
+    // 3. The row of the chat shows another last message (and unread counter)
+    if (markUnread)
+        ++dialog->m_unreadCount;
+    emit dialogChanged(0);
 }
 
-const Dialog &DialogsManager::GetDialog(int chatId) {
+void DialogsManager::MarkAsRead(int chatId) {
+    const auto it = m_IdToDialog.find(chatId);
+    if (it == m_IdToDialog.end())
+        return;
+
+    Dialog& dialog = **it->second;
+    if (dialog.m_unreadCount == 0)
+        return;
+
+    dialog.m_unreadCount = 0;
+    emit dialogChanged(
+        static_cast<int>(std::distance(m_modelData.begin(), it->second)));
+}
+
+const Dialog& DialogsManager::GetDialog(int chatId) {
     return **m_IdToDialog.at(chatId);
 }
 
@@ -45,18 +80,22 @@ bool DialogsManager::IsChatExist(int chatId) const {
 }
 
 bool DialogsManager::IsDialogWithUserExist(int userId) const {
-    // LoadDialogs() skips dialogs without messages but restores every user->chat
-    // link, so a link can point to a chat that is not in memory. Check that the
-    // chat exists too.
+    // LoadDialogs() skips dialogs without messages but restores every
+    // user->chat link, so a link can point to a chat that is not in memory.
+    // Check that the chat exists too.
     const auto it = m_UserToChat.find(userId);
     return it != m_UserToChat.end() && IsChatExist(it->second);
 }
 
 // TODO rewrite to binary format
-void DialogsManager::LoadFromMemory() { LoadDialogs(); }
+void DialogsManager::LoadFromMemory() {
+    LoadDialogs();
+}
 
 // TODO rewrite to binary format
-void DialogsManager::SaveToMemory() const { SaveDialogs(); }
+void DialogsManager::SaveToMemory() const {
+    SaveDialogs();
+}
 
 void DialogsManager::SaveDialogs() const {
 #ifdef Q_OS_WIN
@@ -64,27 +103,29 @@ void DialogsManager::SaveDialogs() const {
 #endif
 
 #ifdef Q_OS_MAC
-    QSaveFile outFile(QCoreApplication::applicationDirPath() + "/../../../dialogs");
+    QSaveFile outFile(QCoreApplication::applicationDirPath() +
+                      "/../../../dialogs");
 #endif
     if (outFile.open(QIODevice::WriteOnly)) {
         // DataStream writes in binary format
         QDataStream out(&outFile);
 
         out << static_cast<uint64_t>(m_modelData.size());
-        for (auto &dialog : m_modelData) {
-            const bool dnEmpty =
-                dialog->m_dialogName.has_value() && dialog->m_dialogName->isEmpty();
+        for (auto& dialog : m_modelData) {
+            const bool dnEmpty = dialog->m_dialogName.has_value() &&
+                                 dialog->m_dialogName->isEmpty();
             const bool inEmpty = dialog->m_InterlocutorName.has_value() &&
                                  dialog->m_InterlocutorName->isEmpty();
             if ((dnEmpty || !dialog->m_dialogName.has_value()) &&
                 (inEmpty || !dialog->m_InterlocutorName.has_value())) {
-                qWarning() << "[EMPTY-NAME] DialogsManager::SaveDialogs persisting "
-                              "dialog with empty/missing name."
-                           << "chatId=" << dialog->GetChatId()
-                           << "m_dialogName.has_value="
-                           << dialog->m_dialogName.has_value()
-                           << "m_InterlocutorName.has_value="
-                           << dialog->m_InterlocutorName.has_value();
+                qWarning()
+                    << "[EMPTY-NAME] DialogsManager::SaveDialogs persisting "
+                       "dialog with empty/missing name."
+                    << "chatId=" << dialog->GetChatId()
+                    << "m_dialogName.has_value="
+                    << dialog->m_dialogName.has_value()
+                    << "m_InterlocutorName.has_value="
+                    << dialog->m_InterlocutorName.has_value();
             }
             out << *dialog;
         }
@@ -93,7 +134,7 @@ void DialogsManager::SaveDialogs() const {
         out << size;
 
         // We record the elements of the container
-        for (const auto &[key, value] : m_UserToChat) {
+        for (const auto& [key, value] : m_UserToChat) {
             out << key;
             out << value;
         }
@@ -115,6 +156,7 @@ void DialogsManager::LoadDialogs() {
 #endif
 
     if (inFile.open(QIODevice::ReadOnly)) {
+        emit dialogsAboutToBeReset();
         m_IdToDialog.clear();
         m_modelData.clear();
 
@@ -129,24 +171,26 @@ void DialogsManager::LoadDialogs() {
             std::shared_ptr<Dialog> currentDialog = std::make_shared<Dialog>();
             in >> *currentDialog;
             if (in.status() != QDataStream::Ok) {
-                qWarning() << "LoadDialogs: file is damaged, restored" << i << "of"
-                           << dialogsCount << "dialog(s)";
-                break; // We keep the dialogues read before the point of damage
+                qWarning() << "LoadDialogs: file is damaged, restored" << i
+                           << "of" << dialogsCount << "dialog(s)";
+                break;  // We keep the dialogues read before the point of damage
             }
 
             const bool dnEmpty = currentDialog->m_dialogName.has_value() &&
                                  currentDialog->m_dialogName->isEmpty();
-            const bool inEmpty = currentDialog->m_InterlocutorName.has_value() &&
-                                 currentDialog->m_InterlocutorName->isEmpty();
+            const bool inEmpty =
+                currentDialog->m_InterlocutorName.has_value() &&
+                currentDialog->m_InterlocutorName->isEmpty();
             if ((dnEmpty || !currentDialog->m_dialogName.has_value()) &&
                 (inEmpty || !currentDialog->m_InterlocutorName.has_value())) {
-                qWarning() << "[EMPTY-NAME] DialogsManager::LoadDialogs loaded dialog "
-                              "with empty/missing name."
-                           << "chatId=" << currentDialog->GetChatId()
-                           << "m_dialogName.has_value="
-                           << currentDialog->m_dialogName.has_value()
-                           << "m_InterlocutorName.has_value="
-                           << currentDialog->m_InterlocutorName.has_value();
+                qWarning()
+                    << "[EMPTY-NAME] DialogsManager::LoadDialogs loaded dialog "
+                       "with empty/missing name."
+                    << "chatId=" << currentDialog->GetChatId()
+                    << "m_dialogName.has_value="
+                    << currentDialog->m_dialogName.has_value()
+                    << "m_InterlocutorName.has_value="
+                    << currentDialog->m_InterlocutorName.has_value();
             }
 
             if (!currentDialog->m_messages.empty()) {
@@ -167,13 +211,18 @@ void DialogsManager::LoadDialogs() {
         }
 
         inFile.close();
+        emit dialogsReset();
     }
 }
 
-int DialogsManager::DialogsCount() const { return m_modelData.size(); }
+int DialogsManager::DialogsCount() const {
+    return m_modelData.size();
+}
 
 void DialogsManager::Clear() {
+    emit dialogsAboutToBeReset();
     m_modelData.clear();
     m_IdToDialog.clear();
     m_UserToChat.clear();
+    emit dialogsReset();
 }
