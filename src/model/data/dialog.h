@@ -22,7 +22,7 @@ class Dialog {
     friend ChatClient;
 
 public:
-    Dialog();
+    Dialog() = default;
     Dialog(int64_t chatId, const QString& name);
     /// @brief Returns a number of all messages in dialog
     size_t Size() const;
@@ -44,8 +44,8 @@ public:
     friend QDataStream& operator>>(QDataStream& in, Dialog& myClass);
 
 private:
-    uint64_t m_unreadCount;
-    int64_t m_chatId;
+    uint64_t m_unreadCount = 0;
+    int64_t m_chatId = 0;
     QList<std::shared_ptr<Message>> m_messages;
     std::optional<QString> m_dialogName;
     std::optional<QString> m_InterlocutorName;
