@@ -311,7 +311,8 @@ QString ScaleSizeImage(const QString& filePath) {
                        "/../../../images/" + originalFileName;
 
     QFileInfo fileInfo(fileName);
-    QDir().mkpath(fileInfo.absolutePath());  // Create a folder if it doesn't exist.
+    QDir().mkpath(
+        fileInfo.absolutePath());  // Create a folder if it doesn't exist.
 
     if (!pixmap.toImage().save(fileName))
         qDebug() << "Alarm";
@@ -489,12 +490,14 @@ void ChatClient::CreateChatReply(QNetworkReply* reply) {
                        << "toUserId=" << reply->property("toUserId").toInt()
                        << "chatId=" << rootObject.value("chatId").toInt();
         }
-        m_dialogsManager->CreateNewChat(reply->property("toUserId").toInt(),
-                                        rootObject.value("chatId").toInt(),
-                                        toUserName);
-        m_currChat = m_dialogsManager->GetDialogByIndex(0);
+        // the chat is not always a new one, so it is not always in the first
+        // row
+        const int row = m_dialogsManager->CreateNewChat(
+            reply->property("toUserId").toInt(),
+            rootObject.value("chatId").toInt(), toUserName);
+        m_currChat = m_dialogsManager->GetDialogByIndex(row);
         qDebug() << "changed index by new dialog";
-        emit dialogIndexChanged(0);
+        emit dialogIndexChanged(row);
         m_chatHistoryModel->SetDataSource(m_currChat);
         emit currentChatNameChanged();
     } else {
