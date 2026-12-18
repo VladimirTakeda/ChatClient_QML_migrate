@@ -1,4 +1,5 @@
 #include "httpclient.h"
+#include <QHttpMultiPart>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QVariant>
@@ -30,6 +31,9 @@ void HttpClient::sendHttpRequest(
     const std::vector<std::pair<std::string, QVariant>>& properties,
     std::function<void(QNetworkReply*)> callBack) {
     QNetworkReply* reply = m_networkManager->post(request, multipart);
+    // The multipart has to live as long as the request is being sent and has to
+    // be deleted afterwards: the reply takes care of both
+    multipart->setParent(reply);
     for (const auto& [key, value] : properties) {
         reply->setProperty(key.c_str(), value);
     }
@@ -39,11 +43,19 @@ void HttpClient::sendHttpRequest(
 }
 
 void HttpClient::onRequestFinished(QNetworkReply* reply) {
-    if (reply->error() == QNetworkReply::NoError) {
-        m_reqToFunc[reply](reply);
-    } else {
+    // The manager never deletes its replies, it is up to us
+    reply->deleteLater();
+
+    // Take the callback out of the table: the entry is not needed any more, and
+    // the table must not keep a key of a reply that is going to be deleted
+    auto callBack = m_reqToFunc.extract(reply);
+
+    if (reply->error() != QNetworkReply::NoError) {
         qDebug() << "HTTP request error" << ": " << reply->errorString();
+        return;
     }
+    if (callBack && callBack.mapped())
+        callBack.mapped()(reply);
 }
 
 void HttpClient::onSslErrors(QList<QSslError> errors) {
