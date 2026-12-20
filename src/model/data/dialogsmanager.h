@@ -13,10 +13,12 @@ class DialogsManager : public QObject {
 
 public:
     DialogsManager(QObject* parent = nullptr);
-    /// @brief Creates a new chat and sets up it id and name
-    void CreateNewChat(std::optional<int> userId,
-                       int chatId,
-                       const QString& userToName);
+    /// @brief Creates a new chat and sets up it id and name. If the chat is
+    /// already here, nothing is created: only the link to the user is updated.
+    /// Returns the row of the chat in the list (0 for a new chat)
+    int CreateNewChat(std::optional<int> userId,
+                      int chatId,
+                      const QString& userToName);
     /// @brief Adds a message to a chat by id and moves the chat to the top of
     /// the list. If markUnread is true the chat gets one more unread message
     void AddMessage(int chatId, const Message& msg, bool markUnread = false);

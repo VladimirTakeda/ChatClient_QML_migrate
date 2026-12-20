@@ -6,11 +6,35 @@
 #include <QSaveFile>
 #include <QString>
 
+namespace {
+/// A damaged file is restored only partially, and the restored part replaces
+/// the file when the application quits. Keep a copy of the original, so
+/// whatever is left in it can still be recovered by hand
+void KeepDamagedFile(const QString& path) {
+    const QString backup = path + ".corrupt";
+    QFile::remove(backup);  // an older copy is replaced
+    if (QFile::copy(path, backup))
+        qWarning() << "LoadDialogs: the damaged file was copied to" << backup;
+    else
+        qWarning() << "LoadDialogs: cannot copy the damaged file to" << backup;
+}
+}  // namespace
+
 DialogsManager::DialogsManager(QObject* parent) : QObject(parent) {}
 
-void DialogsManager::CreateNewChat(std::optional<int> userId,
-                                   int chatId,
-                                   const QString& userToName) {
+int DialogsManager::CreateNewChat(std::optional<int> userId,
+                                  int chatId,
+                                  const QString& userToName) {
+    if (userId) {
+        m_UserToChat[userId.value()] = chatId;
+    }
+    // The chat can be here already, for example the server answers with the id
+    // of an existing chat when the link to the user was lost. A second dialog
+    // with the same id would be an orphan: emplace() below would keep the old
+    // index, so nothing would point to the new dialog
+    if (const auto it = m_IdToDialog.find(chatId); it != m_IdToDialog.end())
+        return static_cast<int>(std::distance(m_modelData.begin(), it->second));
+
     if (userToName.isEmpty()) {
         qWarning() << "[EMPTY-NAME] DialogsManager::CreateNewChat called with "
                       "EMPTY userToName."
@@ -18,13 +42,11 @@ void DialogsManager::CreateNewChat(std::optional<int> userId,
                    << (userId ? QString::number(*userId) : "nullopt")
                    << "chatId=" << chatId;
     }
-    if (userId) {
-        m_UserToChat[userId.value()] = chatId;
-    }
     emit dialogAboutToBeInserted(0);
     m_modelData.push_front(std::make_shared<Dialog>(chatId, userToName));
     m_IdToDialog.emplace(chatId, m_modelData.begin());
     emit dialogInserted();
+    return 0;
 }
 
 void DialogsManager::AddMessage(int chatId,
@@ -80,9 +102,9 @@ bool DialogsManager::IsChatExist(int chatId) const {
 }
 
 bool DialogsManager::IsDialogWithUserExist(int userId) const {
-    // LoadDialogs() skips dialogs without messages but restores every
-    // user->chat link, so a link can point to a chat that is not in memory.
-    // Check that the chat exists too.
+    // LoadDialogs() keeps only the links to loaded chats, so a link always
+    // points to a dialog. The chat is checked anyway: a dangling link would
+    // crash the application in ChatClient::SetNewDialog()
     const auto it = m_UserToChat.find(userId);
     return it != m_UserToChat.end() && IsChatExist(it->second);
 }
@@ -159,6 +181,7 @@ void DialogsManager::LoadDialogs() {
         emit dialogsAboutToBeReset();
         m_IdToDialog.clear();
         m_modelData.clear();
+        m_UserToChat.clear();
 
         QDataStream in(&inFile);
 
@@ -206,11 +229,18 @@ void DialogsManager::LoadDialogs() {
         for (int i = 0; i < size && in.status() == QDataStream::Ok; i++) {
             int32_t userId = 0, chatId = 0;
             in >> userId >> chatId;
-            if (in.status() == QDataStream::Ok)
+            // A link is kept only if its chat has been loaded (dialogs without
+            // messages are skipped above), so every link points to a dialog
+            if (in.status() == QDataStream::Ok && IsChatExist(chatId))
                 m_UserToChat[userId] = chatId;
         }
 
+        // An empty file has nothing to recover
+        const bool damaged = in.status() != QDataStream::Ok && inFile.size() > 0;
         inFile.close();
+        if (damaged) {
+            KeepDamagedFile(inFile.fileName());
+        }
         emit dialogsReset();
     }
 }

@@ -5,13 +5,14 @@
 #include "dialog.h"
 
 namespace {
-/// A size read from the file cannot be bigger than the amount of bytes that are
-/// left in it, otherwise the file is corrupted (or cut). It also has to fit
+/// A size (in bytes) or a count (of items) read from the file cannot be bigger
+/// than the number of bytes that are left in it, otherwise the file is
+/// corrupted (or cut): every item takes at least one byte. It also has to fit
 /// into int, which readRawData() takes.
-bool IsPlausibleSize(QDataStream& in, uint64_t size) {
+bool FitsInRemainingBytes(QDataStream& in, uint64_t value) {
     return in.status() == QDataStream::Ok && in.device() != nullptr &&
-           size <= static_cast<uint64_t>(in.device()->bytesAvailable()) &&
-           size <= static_cast<uint64_t>(std::numeric_limits<int>::max());
+           value <= static_cast<uint64_t>(in.device()->bytesAvailable()) &&
+           value <= static_cast<uint64_t>(std::numeric_limits<int>::max());
 }
 }  // namespace
 
@@ -34,7 +35,7 @@ QDataStream& operator>>(QDataStream& in, Message& message) {
     in >> message.isMyMessage;
     uint64_t size = 0;
     in >> size;
-    if (!IsPlausibleSize(in, size)) {
+    if (!FitsInRemainingBytes(in, size)) {
         in.setStatus(QDataStream::ReadCorruptData);
         return in;
     }
@@ -52,7 +53,7 @@ QDataStream& operator>>(QDataStream& in, Message& message) {
 
     uint64_t attachmentsSize = 0;
     in >> attachmentsSize;
-    if (!IsPlausibleSize(in, attachmentsSize)) {
+    if (!FitsInRemainingBytes(in, attachmentsSize)) {
         in.setStatus(QDataStream::ReadCorruptData);
         return in;
     }
@@ -67,10 +68,8 @@ QDataStream& operator>>(QDataStream& in, Message& message) {
     return in;
 }
 
-Dialog::Dialog() {};
-
 Dialog::Dialog(int64_t chatId, const QString& name)
-    : m_unreadCount(0), m_chatId(chatId), m_dialogName(name) {}
+    : m_chatId(chatId), m_dialogName(name) {}
 
 size_t Dialog::Size() const {
     return m_messages.size();
@@ -126,7 +125,7 @@ QDataStream& operator>>(QDataStream& in, Dialog& dialog) {
 
     uint64_t messagesCount = 0;
     in >> messagesCount;
-    if (!IsPlausibleSize(in, messagesCount)) {
+    if (!FitsInRemainingBytes(in, messagesCount)) {
         in.setStatus(QDataStream::ReadCorruptData);
         return in;
     }
