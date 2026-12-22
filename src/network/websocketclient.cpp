@@ -3,23 +3,30 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 
 namespace WebSocket {
 
 WebSocketClient::WebSocketClient(const QUrl& url,
                                  std::function<void(Message)> callBack,
                                  QObject* parent)
-    : QObject(parent), m_socket(), m_callBack(callBack) {
+    : QObject(parent), m_socket(), m_callBack(std::move(callBack)) {
     connect(
         &m_socket,
         QOverload<QAbstractSocket::SocketError>::of(&QWebSocket::errorOccurred),
-        [=]([[maybe_unused]]QAbstractSocket::SocketError error) { qDebug() << "Error"; });
+        this, [](QAbstractSocket::SocketError) { qDebug() << "Error"; });
 
     connect(&m_socket, &QWebSocket::connected, this,
             &WebSocketClient::OnNewConnection);
 
     connect(&m_socket, &QWebSocket::disconnected, this,
             &WebSocketClient::OnCloseConnection);
+
+    // Connected once, here: if it were connected in OnNewConnection(), every
+    // new connection of this socket would add one more handler and each message
+    // would be processed several times
+    connect(&m_socket, &QWebSocket::textMessageReceived, this,
+            &WebSocketClient::OnTextMessageRecieved);
 
     connect(&m_socket,
             QOverload<const QList<QSslError>&>::of(&QWebSocket::sslErrors),
@@ -42,9 +49,6 @@ void WebSocketClient::SendTextMessage(const QString& msg) {
 
 void WebSocketClient::OnNewConnection() {
     qDebug() << "New Connection";
-
-    connect(&m_socket, &QWebSocket::textMessageReceived, this,
-            &WebSocketClient::OnTextMessageRecieved);
 }
 
 void WebSocketClient::OnCloseConnection() {
@@ -52,9 +56,26 @@ void WebSocketClient::OnCloseConnection() {
 }
 
 void WebSocketClient::OnTextMessageRecieved(QString message) {
-    qDebug() << "[TIME] WS raw frame:" << message;
-    QJsonDocument itemDoc = QJsonDocument::fromJson(message.toUtf8());
-    QJsonObject rootObject = itemDoc.object();
+    QJsonParseError parseError;
+    const QJsonDocument itemDoc =
+        QJsonDocument::fromJson(message.toUtf8(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !itemDoc.isObject()) {
+        qWarning() << "WebSocket: a frame is dropped, it is not a JSON object:"
+                   << parseError.errorString();
+        return;
+    }
+    const QJsonObject rootObject = itemDoc.object();
+
+    // Without these two numbers it is unknown whose message it is and which
+    // chat it belongs to
+    for (const char* key : {"user_from_id", "chat_to_id"}) {
+        if (!rootObject.value(QLatin1String(key)).isDouble()) {
+            qWarning() << "WebSocket: a frame is dropped, there is no number in"
+                       << key;
+            return;
+        }
+    }
+
     Message msg;
     msg.text = rootObject.value("content").toString();
     msg.userFrom = rootObject.value("user_from_id").toInt();
@@ -62,32 +83,30 @@ void WebSocketClient::OnTextMessageRecieved(QString message) {
     msg.chatName = rootObject.value("chat_name").toString();
     msg.isMyMessage = (msg.userFrom == getCurrUserId());
 
-    QJsonArray array = rootObject.value("attachments").toArray();
-
-    foreach (const QJsonValue& value, array) {
+    const QJsonArray array = rootObject.value("attachments").toArray();
+    for (const QJsonValue& value : array) {
         msg.attachments.push_back(value.toString());
     }
 
-    const QJsonValue timeField = rootObject.value("time");
-    const QString timeStr = timeField.toString();
-    qDebug() << "[TIME] WS time field: present="
-             << (timeField.type() != QJsonValue::Undefined)
-             << "type=" << timeField.type() << "raw=" << timeStr;
-    msg.time = QDateTime::fromString(timeStr, Qt::ISODate).toLocalTime();
-    qDebug() << "[TIME] WS parsed msg.time valid=" << msg.time.isValid()
-             << "value=" << msg.time.toString(Qt::ISODate);
+    msg.time =
+        QDateTime::fromString(rootObject.value("time").toString(), Qt::ISODate)
+            .toLocalTime();
     if (!msg.time.isValid()) {
+        // the server has not sent a usable time
         msg.time = QDateTime::currentDateTime();
-        qDebug() << "[TIME] WS fallback to currentDateTime:"
-                 << msg.time.toString(Qt::ISODate);
     }
 
     m_callBack(msg);
 }
 
 void WebSocketClient::handle_ssl_errors(const QList<QSslError>& errors) {
-    Q_UNUSED(errors);
-    qDebug() << "SSL";
+    for (const QSslError& error : errors)
+        qWarning() << "WebSocket SSL error:" << error.errorString();
+
+#ifndef QT_NO_DEBUG
+    // Debug builds only: a development server may have a self-signed
+    // certificate. A release build must never switch the check off
     m_socket.ignoreSslErrors();
+#endif
 }
 }  // namespace WebSocket
