@@ -43,6 +43,14 @@ public:
     /// @brief Wipe in-memory dialog state. Does not touch disk.
     void Clear();
 
+    /// @brief The id of the user the dialogs belong to (0 if it is not known:
+    /// they were saved by an old version, or nobody has claimed them yet)
+    int Owner() const;
+    /// @brief Makes the dialogs the dialogs of the user. If they belonged to
+    /// another user, they are dropped (a copy of the file is kept next to it as
+    /// dialogs.other) and false is returned
+    bool ClaimFor(int userId);
+
 signals:
     // The signals below describe every change of the data in the same way as
     // the begin/end functions of QAbstractItemModel do, so the models can show
@@ -70,10 +78,13 @@ private:
     void SaveDialogs() const;
     // Loads dialogs model from local memory
     void LoadDialogs();
+    // The path of the file with the dialogs
+    static QString FilePath();
 
 private:
     std::unordered_map<int32_t, int32_t> m_UserToChat;
     std::unordered_map<int32_t, std::list<std::shared_ptr<Dialog>>::iterator>
         m_IdToDialog;
     std::list<std::shared_ptr<Dialog>> m_modelData;
+    int32_t m_ownerId = 0;
 };

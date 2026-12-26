@@ -59,12 +59,16 @@ public:
     QString currentUserName() const;
 
     /// @brief Loads dialogs from local memory
-    Q_INVOKABLE void loadDialogs();
+    void loadDialogs();
     /// @brief Saves dialogs to local memory
     Q_INVOKABLE void saveDialogs() const;
-    /// @brief Check if current user has been registered (if yes - establish
-    /// websocket connection)
+    /// @brief Check if current user has been registered (reads settings.ini,
+    /// nothing else happens)
     Q_INVOKABLE bool isUserRegistered();
+    /// @brief Establish the websocket connection if the user has been registered
+    /// and the connection does not exist yet. It is called once, when the
+    /// application starts
+    Q_INVOKABLE void connectToServer();
     /// @brief Send a text message from current user to another (using
     /// websocket)
     Q_INVOKABLE void sendNewMessage(const QString& message,
@@ -97,6 +101,8 @@ signals:
     void goToMainWidget();
     /// @brief Session ended — show the start/registration screen
     void goToStartWidget();
+    /// @brief Registration did not succeed, the message is for the user
+    void registrationFailed(const QString &message);
     /// @brief The current chat changed (name/avatar in the top bar should
     /// refresh)
     void currentChatNameChanged();

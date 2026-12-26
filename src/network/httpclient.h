@@ -18,7 +18,9 @@ public:
     HttpClient(QObject* parent = nullptr);
 
 public:
-    /// sends http request to backend side and sets up a callbeck for the answer
+    /// sends http request to backend side and sets up a callback for the answer.
+    /// The callback is called when the request has failed as well: it has to
+    /// check reply->error() itself
     void sendHttpRequest(
         QNetworkRequest&& request,
         QByteArray&& data,

@@ -13,6 +13,9 @@ ApplicationWindow {
     minimumWidth: appWindow_id.width - 500
     minimumHeight: 500
 
+    // The connection to the server is made once, when the application starts
+    Component.onCompleted: ChatClient.connectToServer()
+
     StackView{
         id: mainWindowStack_id
         anchors.fill: parent

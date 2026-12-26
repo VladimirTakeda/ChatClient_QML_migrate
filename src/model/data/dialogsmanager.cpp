@@ -7,18 +7,36 @@
 #include <QString>
 
 namespace {
-/// A damaged file is restored only partially, and the restored part replaces
-/// the file when the application quits. Keep a copy of the original, so
-/// whatever is left in it can still be recovered by hand
-void KeepDamagedFile(const QString& path) {
-    const QString backup = path + ".corrupt";
-    QFile::remove(backup);  // an older copy is replaced
+// A file written by this version starts with this number, then come the version
+// of the format and the id of the user who owns the dialogs. A file of an older
+// version starts with the number of dialogs, which is far below this value, so
+// the old files are still read
+constexpr uint64_t kFileMagic = 0xD1A106C4A7000001ULL;
+constexpr quint32 kFileVersion = 1;
+
+/// Keeps a copy of the file (path + suffix) before the application replaces
+/// it. An older copy is replaced. A damaged file is restored only partially
+/// and the restored part replaces it when the application quits, so a copy
+/// lets whatever is left in it be recovered by hand
+void KeepCopy(const QString& path, const QString& suffix) {
+    const QString backup = path + suffix;
+    QFile::remove(backup);
     if (QFile::copy(path, backup))
-        qWarning() << "LoadDialogs: the damaged file was copied to" << backup;
+        qWarning() << "dialogs: a copy of" << path << "was saved as" << backup;
     else
-        qWarning() << "LoadDialogs: cannot copy the damaged file to" << backup;
+        qWarning() << "dialogs: cannot save a copy of" << path << "as"
+                   << backup;
 }
 }  // namespace
+
+QString DialogsManager::FilePath() {
+#ifdef Q_OS_MAC
+    // the executable lies inside <name>.app/Contents/MacOS
+    return QCoreApplication::applicationDirPath() + "/../../../dialogs";
+#else
+    return QStringLiteral("dialogs");
+#endif
+}
 
 DialogsManager::DialogsManager(QObject* parent) : QObject(parent) {}
 
@@ -120,18 +138,13 @@ void DialogsManager::SaveToMemory() const {
 }
 
 void DialogsManager::SaveDialogs() const {
-#ifdef Q_OS_WIN
-    QSaveFile outFile("dialogs");
-#endif
+    QSaveFile outFile(FilePath());
 
-#ifdef Q_OS_MAC
-    QSaveFile outFile(QCoreApplication::applicationDirPath() +
-                      "/../../../dialogs");
-#endif
     if (outFile.open(QIODevice::WriteOnly)) {
         // DataStream writes in binary format
         QDataStream out(&outFile);
 
+        out << kFileMagic << kFileVersion << m_ownerId;
         out << static_cast<uint64_t>(m_modelData.size());
         for (auto& dialog : m_modelData) {
             const bool dnEmpty = dialog->m_dialogName.has_value() &&
@@ -169,24 +182,33 @@ void DialogsManager::SaveDialogs() const {
 }
 
 void DialogsManager::LoadDialogs() {
-#ifdef Q_OS_WIN
-    QFile inFile("dialogs");
-#endif
-
-#ifdef Q_OS_MAC
-    QFile inFile(QCoreApplication::applicationDirPath() + "/../../../dialogs");
-#endif
+    QFile inFile(FilePath());
 
     if (inFile.open(QIODevice::ReadOnly)) {
         emit dialogsAboutToBeReset();
         m_IdToDialog.clear();
         m_modelData.clear();
         m_UserToChat.clear();
+        m_ownerId = 0;
 
         QDataStream in(&inFile);
 
         uint64_t dialogsCount = 0;
         in >> dialogsCount;
+        if (dialogsCount == kFileMagic) {
+            // a file with the header: the version and the owner come first
+            quint32 version = 0;
+            in >> version >> m_ownerId;
+            dialogsCount = 0;
+            if (in.status() == QDataStream::Ok && version != kFileVersion) {
+                qWarning() << "LoadDialogs: unknown version of the file"
+                           << version;
+                in.setStatus(QDataStream::ReadCorruptData);
+            }
+            if (in.status() == QDataStream::Ok)
+                in >> dialogsCount;
+        }
+
         qDebug() << "LoadDialogs: file" << inFile.fileName() << "contains"
                  << dialogsCount << "dialog(s)";
 
@@ -236,10 +258,11 @@ void DialogsManager::LoadDialogs() {
         }
 
         // An empty file has nothing to recover
-        const bool damaged = in.status() != QDataStream::Ok && inFile.size() > 0;
+        const bool damaged =
+            in.status() != QDataStream::Ok && inFile.size() > 0;
         inFile.close();
         if (damaged) {
-            KeepDamagedFile(inFile.fileName());
+            KeepCopy(inFile.fileName(), ".corrupt");
         }
         emit dialogsReset();
     }
@@ -254,5 +277,25 @@ void DialogsManager::Clear() {
     m_modelData.clear();
     m_IdToDialog.clear();
     m_UserToChat.clear();
+    m_ownerId = 0;
     emit dialogsReset();
+}
+
+int DialogsManager::Owner() const {
+    return m_ownerId;
+}
+
+bool DialogsManager::ClaimFor(int userId) {
+    if (userId <= 0)
+        return false;
+
+    const bool belongedToAnother = m_ownerId != 0 && m_ownerId != userId;
+    if (belongedToAnother) {
+        qWarning() << "The saved dialogs belong to the user" << m_ownerId
+                   << ", not to" << userId << ": they are dropped";
+        KeepCopy(FilePath(), ".other");
+        Clear();
+    }
+    m_ownerId = userId;
+    return !belongedToAnother;
 }

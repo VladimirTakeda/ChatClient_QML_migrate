@@ -3,47 +3,28 @@
 #include <QApplication>
 #include <QSettings>
 
-int getCurrUserId() {
-#ifdef Q_OS_WIN
-    QSettings settings(QCoreApplication::applicationDirPath() + "/settings.ini",
-                       QSettings::IniFormat);
-#endif
-
+QString settingsFilePath() {
 #ifdef Q_OS_MAC
-    QSettings settings(
-        QCoreApplication::applicationDirPath() + "/../../../settings.ini",
-        QSettings::IniFormat);
+    // the executable lies inside <name>.app/Contents/MacOS
+    return QCoreApplication::applicationDirPath() + "/../../../settings.ini";
+#else
+    return QCoreApplication::applicationDirPath() + "/settings.ini";
 #endif
+}
+int getCurrUserId() {
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
     qDebug() << settings.fileName();
     return settings.value("userId").toInt();
 }
 
 QString getCurrDeviceId() {
-#ifdef Q_OS_WIN
-    QSettings settings(QCoreApplication::applicationDirPath() + "/settings.ini",
-                       QSettings::IniFormat);
-#endif
-
-#ifdef Q_OS_MAC
-    QSettings settings(
-        QCoreApplication::applicationDirPath() + "/../../../settings.ini",
-        QSettings::IniFormat);
-#endif
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
     qDebug() << settings.fileName();
     return settings.value("deviceId").toString();
 }
 
 QString getCurrUserName() {
-#ifdef Q_OS_WIN
-    QSettings settings(QCoreApplication::applicationDirPath() + "/settings.ini",
-                       QSettings::IniFormat);
-#endif
-
-#ifdef Q_OS_MAC
-    QSettings settings(
-        QCoreApplication::applicationDirPath() + "/../../../settings.ini",
-        QSettings::IniFormat);
-#endif
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
     qDebug() << settings.fileName();
     return settings.value("currUserName").toString();
 }
