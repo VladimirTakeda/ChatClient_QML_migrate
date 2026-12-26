@@ -9,7 +9,8 @@ Rectangle{
     readonly property real minSize_: textSecond_id.width
     readonly property real heightFields_: 27
     readonly property int sizeTextPlaceholder_: 12
-    // readonly property int heightPaddingItems: 30
+    // a registration request is on its way
+    property bool busy: false
 
     id: registrationWidget_id
     implicitWidth: 1034
@@ -102,6 +103,7 @@ Rectangle{
                 id: signUp_id
                 Layout.preferredWidth: textSecond_id.width
                 text: "Sign Up"
+                enabled: !registrationWidget_id.busy
                 contentItem: Text{
                     text: signUp_id.text
                     verticalAlignment: Text.AlignVCenter
@@ -125,7 +127,34 @@ Rectangle{
                 }
 
                 onClicked: {
+                    // Enter in the password field comes here as well
+                    if (registrationWidget_id.busy)
+                        return
+                    registrationError_id.text = ""
+                    registrationWidget_id.busy = true
                     ChatClient.registerUser(login_id.text, password.text)
+                }
+            }
+
+            Text {
+                id: registrationError_id
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: textSecond_id.width
+                // The message takes no room until there is one. (Not `visible`: a
+                // layout does not place an item that is hidden when it is created.)
+                Layout.preferredHeight: text.length > 0 ? implicitHeight : 0
+                Layout.topMargin: text.length > 0 ? 12 : 0
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                color: "#D32F2F"
+                font.pixelSize: 13
+            }
+
+            Connections {
+                target: ChatClient
+                function onRegistrationFailed(message) {
+                    registrationError_id.text = message
+                    registrationWidget_id.busy = false
                 }
             }
 

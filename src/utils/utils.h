@@ -10,6 +10,10 @@ int getCurrUserId();
 QString getCurrDeviceId();
 /// Return curr user name from QSettings file
 QString getCurrUserName();
+/// Return the path of the QSettings file of the application: next to the
+/// executable, on macOS next to the .app bundle
+QString settingsFilePath();
+
 
 template <typename T>
 QDataStream &operator<<(QDataStream &out, const std::optional<T> &opt) {

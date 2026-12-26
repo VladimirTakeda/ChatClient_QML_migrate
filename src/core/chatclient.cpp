@@ -27,11 +27,13 @@
 
 // const int port = 49313;
 // const QString host = "localhost";
+// The server can be changed without rebuilding: set the environment variable
+// CHATCLIENT_HOST (for example, to a test server)
+const QString host = qEnvironmentVariable("CHATCLIENT_HOST", "zloypes.com");
 
 class QListWidgetItem;
 
 namespace {
-constexpr const char* host = "zloypes.com";
 
 std::vector<UserInfo> ParseUsers(QByteArray reply) {
     qDebug() << reply;
@@ -65,6 +67,9 @@ ChatClient::ChatClient(std::shared_ptr<ContactsModel> contactsModel,
     s_instance = this;
 
     loadDialogs();
+    // The saved dialogs must belong to the registered user
+    if (isUserRegistered())
+        m_dialogsManager->ClaimFor(getCurrUserId());
 
     m_contactsModel->SetDataSource(m_dialogsManager);
     m_searchModel->SetDataSource(std::vector<UserInfo>());
@@ -88,12 +93,18 @@ ChatClient* ChatClient::create(QQmlEngine*, QJSEngine*) {
 }
 
 void ChatClient::SetUpWSConnection() {
-    QString url = QString("wss://%1/create?user_id=%2&device_id=%3")
-                      .arg(host)
-                      .arg(getCurrUserId())
-                      .arg(getCurrDeviceId());
+    // QUrlQuery takes care of the special characters of the values
+    QUrlQuery query;
+    query.addQueryItem("user_id", QString::number(getCurrUserId()));
+    query.addQueryItem("device_id", getCurrDeviceId());
+    QUrl url;
+    url.setScheme("wss");
+    url.setHost(host);
+    url.setPath("/create");
+    url.setQuery(query);
+
     m_client.reset(new WebSocket::WebSocketClient(
-        QUrl(url),
+        url,
         std::bind(&ChatClient::GotNewMessage, this, std::placeholders::_1)));
     connect(&m_client->m_socket, &QWebSocket::connected, this,
             []() { qDebug() << "WebSocket connected successfully"; });
@@ -177,24 +188,19 @@ void ChatClient::GotNewMessage(WebSocket::Message msg) {
 }
 
 bool ChatClient::isUserRegistered() {
-#ifdef Q_OS_WIN
-    QSettings settings(QCoreApplication::applicationDirPath() + "/settings.ini",
-                       QSettings::IniFormat);
-#endif
-
-#ifdef Q_OS_MAC
-    QSettings settings(
-        QCoreApplication::applicationDirPath() + "/../../../settings.ini",
-        QSettings::IniFormat);
-#endif
-
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
     qDebug() << "curr path" << settings.fileName();
 
-    bool IsRegistered = settings.value("registered", false).toBool();
-    if (IsRegistered)
-        SetUpWSConnection();
+    return settings.value("registered", false).toBool();
+}
 
-    return IsRegistered;
+void ChatClient::connectToServer() {
+    // No connection is made for an unregistered user, and a connection that
+    // already exists is not replaced
+    if (!isUserRegistered() || m_client)
+        return;
+
+    SetUpWSConnection();
 }
 
 void ChatClient::sendNewMessage(const QString& message,
@@ -273,17 +279,16 @@ void ChatClient::logout() {
     m_dialogsManager
         ->Clear();  // ContactsModel is reset by the manager's signals
     m_chatHistoryModel->SetDataSource(nullptr);
+    QFile::remove(settingsFilePath());
 
 #ifdef Q_OS_WIN
     const QString basePath = QCoreApplication::applicationDirPath();
-    QFile::remove(basePath + "/settings.ini");
     QFile::remove("dialogs");
     QDir(basePath + "/images").removeRecursively();
 #endif
 #ifdef Q_OS_MAC
     const QString basePath =
         QCoreApplication::applicationDirPath() + "/../../..";
-    QFile::remove(basePath + "/settings.ini");
     QFile::remove(basePath + "/dialogs");
     QDir(basePath + "/images").removeRecursively();
 #endif
@@ -569,6 +574,9 @@ void ChatClient::registerUser(const QString& login, const QString& password) {
     request.setUrl(url);
     qDebug() << url.toString();
     request.setRawHeader("Content-Type", "application/json");
+    // without it a silent server would keep the registration screen waiting
+    // forever
+    request.setTransferTimeout(15000);
 
     m_httpClient->sendHttpRequest(
         std::move(request), std::move(data), {{"currUserName", login}},
@@ -576,34 +584,51 @@ void ChatClient::registerUser(const QString& login, const QString& password) {
 }
 
 void ChatClient::RegisterUserReply(QNetworkReply* reply) {
-    if (reply->error() == QNetworkReply::NoError) {
-        QJsonDocument itemDoc = QJsonDocument::fromJson(reply->readAll());
-        QJsonObject rootObject = itemDoc.object();
-        qDebug() << rootObject;
-        SaveUserInfo(rootObject.value("userId").toInt(),
-                     rootObject.value("deviceId").toString(),
-                     reply->property("currUserName").toString());
-        SetUpWSConnection();
-        emit currentUserNameChanged();
-        emit goToMainWidget();
-    } else {
+    if (reply->error() != QNetworkReply::NoError) {
         qDebug() << "Failure" << reply->errorString();
+        // The details are in the log, the user gets a short explanation
+        const int status =
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        emit registrationFailed(
+            status > 0
+                ? tr("Registration failed: the server answered with the error "
+                     "%1")
+                      .arg(status)
+                : tr("Registration failed: cannot connect to the server"));
+        return;
     }
+
+    const QJsonObject rootObject =
+        QJsonDocument::fromJson(reply->readAll()).object();
+    qDebug() << rootObject;
+
+    // Nothing is saved until the answer is complete: a user with the id 0
+    // would be "registered" and would connect to the server as nobody
+    const int userId = rootObject.value("userId").toInt();
+    const QString deviceId = rootObject.value("deviceId").toString();
+    if (userId <= 0 || deviceId.isEmpty()) {
+        qWarning() << "RegisterUserReply: the answer of the server has no "
+                      "userId or deviceId";
+        emit registrationFailed(
+            tr("Registration failed: unexpected answer of the server"));
+        return;
+    }
+
+    SaveUserInfo(userId, deviceId, reply->property("currUserName").toString());
+    // The saved dialogs may belong to another user (settings.ini was deleted)
+    if (!m_dialogsManager->ClaimFor(userId)) {
+        m_currChat.reset();
+        m_chatHistoryModel->SetDataSource(nullptr);
+    }
+    SetUpWSConnection();
+    emit currentUserNameChanged();
+    emit goToMainWidget();
 }
 
 void ChatClient::SaveUserInfo(int userId,
                               const QString& deviceId,
                               const QString& userName) {
-#ifdef Q_OS_WIN
-    QSettings settings(QCoreApplication::applicationDirPath() + "/settings.ini",
-                       QSettings::IniFormat);
-#endif
-
-#ifdef Q_OS_MAC
-    QSettings settings(
-        QCoreApplication::applicationDirPath() + "/../../../settings.ini",
-        QSettings::IniFormat);
-#endif
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
     settings.setValue("userId", userId);
     settings.setValue("deviceId", deviceId);
     settings.setValue("registered", true);

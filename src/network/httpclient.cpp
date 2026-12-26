@@ -52,8 +52,9 @@ void HttpClient::onRequestFinished(QNetworkReply* reply) {
 
     if (reply->error() != QNetworkReply::NoError) {
         qDebug() << "HTTP request error" << ": " << reply->errorString();
-        return;
     }
+    // The callback gets the reply in any case and checks reply->error() itself,
+    // so a failed request does not disappear without a trace
     if (callBack && callBack.mapped())
         callBack.mapped()(reply);
 }
